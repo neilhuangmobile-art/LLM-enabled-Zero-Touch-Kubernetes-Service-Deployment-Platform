@@ -1919,8 +1919,9 @@ tbody tr:hover td{background:var(--signal-soft)}
 .msg-bubble pre{background:var(--panel-2);border:1px solid var(--grid);border-radius:4px;padding:12px 14px;overflow-x:auto;font-family:var(--f-id);font-size:13px;margin:8px 0}
 .chat-empty{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 16px}
 .chat-empty-logo{width:56px;height:56px;color:var(--signal);margin-bottom:18px;display:grid;place-items:center}
-.chat-empty-logo svg{width:56px;height:56px;animation:helm 18s linear infinite}
-@keyframes helm{to{transform:rotate(360deg)}}
+.chat-empty-logo svg{width:56px;height:56px}
+/* 2026-11-30 新 logo：六角形跟著文字色（深色主題白、淺色主題深藍），方塊固定橘色 */
+.brand-mark{color:var(--text)}
 .chat-empty h1{font-size:28px;font-weight:700;margin-bottom:8px;text-wrap:balance}
 .chat-empty p{font-size:15px;color:var(--text-2);max-width:56ch;margin-bottom:26px}
 .prompt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:720px}
@@ -2535,7 +2536,7 @@ details.why ul{margin:6px 0 0;padding-left:1.2em;color:var(--text-2)}
 <!-- ── Login Page ── -->
 <div class="auth-wrap">
   <div class="auth-card card">
-    <div class="auth-logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3.5v19M3.5 13h19M6.3 6.3l13.4 13.4M19.7 6.3 6.3 19.7"/></g><circle cx="13" cy="13" r="3.4" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg><span>Hyperion</span></div>
+    <div class="auth-logo"><svg class="brand-mark" width="26" height="26" viewBox="8 11 81 78" aria-hidden="true"><polyline points="27,68 56,85 85,68 85,32 56,15 27,32" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><rect x="12" y="38" width="26" height="26" rx="4" fill="#E9A23B"/></svg><span>Hyperion</span></div>
     <div class="auth-title">登入</div>
     <div class="auth-sub">用自然語言部署和管理你的 Kubernetes 服務</div>
     {% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
@@ -2565,7 +2566,7 @@ details.why ul{margin:6px 0 0;padding-left:1.2em;color:var(--text-2)}
 <!-- ── Register Page ── -->
 <div class="auth-wrap">
   <div class="auth-card card">
-    <div class="auth-logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3.5v19M3.5 13h19M6.3 6.3l13.4 13.4M19.7 6.3 6.3 19.7"/></g><circle cx="13" cy="13" r="3.4" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg><span>Hyperion</span></div>
+    <div class="auth-logo"><svg class="brand-mark" width="26" height="26" viewBox="8 11 81 78" aria-hidden="true"><polyline points="27,68 56,85 85,68 85,32 56,15 27,32" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><rect x="12" y="38" width="26" height="26" rx="4" fill="#E9A23B"/></svg><span>Hyperion</span></div>
     <div class="auth-title">建立帳號</div>
     <div class="auth-sub">註冊後就能用對話部署第一個服務</div>
     {% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
@@ -2600,7 +2601,7 @@ details.why ul{margin:6px 0 0;padding-left:1.2em;color:var(--text-2)}
 <div class="layout">
   <!-- 左側選單：固定不跟著內容捲動 -->
   <aside class="sidebar" aria-label="主選單">
-    <div class="sidebar-logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3.5v19M3.5 13h19M6.3 6.3l13.4 13.4M19.7 6.3 6.3 19.7"/></g><circle cx="13" cy="13" r="3.4" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg><span>Hyperion</span></div>
+    <div class="sidebar-logo"><svg class="brand-mark" width="26" height="26" viewBox="8 11 81 78" aria-hidden="true"><polyline points="27,68 56,85 85,68 85,32 56,15 27,32" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><rect x="12" y="38" width="26" height="26" rx="4" fill="#E9A23B"/></svg><span>Hyperion</span></div>
     <div class="new-chat-wrap"><button class="new-chat-btn" type="button" onclick="newChat()"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>新對話</button></div>
     <nav class="sidebar-nav" aria-label="功能">
       <button class="nav-item active" type="button" data-page="chat" onclick="showPage('chat')"><svg viewBox="0 0 16 16" fill="none"><path d="M2.5 3.5a2 2 0 012-2h7a2 2 0 012 2v5a2 2 0 01-2 2H8l-3.5 3v-3a2 2 0 01-2-2v-5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>對話</button>
@@ -4073,7 +4074,7 @@ function renderMessages(){
          <strong>${escHtml(c.title)}</strong><span>${escHtml(c.example)}</span>
        </div>`).join('');
     msgs.innerHTML = `<div class="chat-empty">
-      <div class="chat-empty-logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3.5v19M3.5 13h19M6.3 6.3l13.4 13.4M19.7 6.3 6.3 19.7"/></g><circle cx="13" cy="13" r="3.4" fill="var(--panel)" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div class="chat-empty-logo"><svg class="brand-mark" width="26" height="26" viewBox="8 11 81 78" aria-hidden="true"><polyline points="27,68 56,85 85,68 85,32 56,15 27,32" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><rect x="12" y="38" width="26" height="26" rx="4" fill="#E9A23B"/></svg></div>
       <h1>${escHtml(t.emptyTitle)}</h1>
       <p>${escHtml(t.emptyDesc)}</p>
       <div class="prompt-grid">${cardsHtml}</div>
