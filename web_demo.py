@@ -9714,6 +9714,18 @@ def _healer_verify_tick():
                 _events.record(ns, "heal", dep, "ok", {"action": action, "action_label": label, "verify": "ok", "key": item["key"],
                                                        "message": f"確認修好了：{r['why']}"})
                 continue
+            # 2026-11-30 盲測 b01：調高記憶體後還是 OOMKilled → 在上限內再調一次，不直接退回
+            try:
+                from healer.remediate import escalate_memory
+                esc = escalate_memory(item, r)
+            except Exception as e:  # noqa: BLE001
+                esc = None
+                print(f"[healer] 再調高記憶體略過：{e}")
+            if esc:
+                _events.record(ns, "heal", dep, "ok", {"action": action, "action_label": label, "verify": "pending",
+                                                       "key": item["key"], "message": esc["message"][:300],
+                                                       "gitops": esc.get("gitops")})
+                continue
             back = hv.rollback(apps, item)
             gitops = None
             if back.get("ok"):

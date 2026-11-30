@@ -30,8 +30,37 @@ MAX_FAILURES = 2            # 同一問題連續修不好 2 次就停手
 MAX_MEMORY_BUMPS = 2        # 同一服務最多自動調高記憶體 2 次
 ANN_MEMORY_BUMPS = "zerotouch.k8s/healer-memory-bumps"
 ANN_LAST_GOOD_IMAGE = "zerotouch.k8s/last-good-image"
+# 2026-11-30 盲測 b01 發現：驗證失敗退回後，同一個修法又被做了一次。停手原本只記在記憶體、用「問題類型」當 key，
+# 退回後 Pod 的 reason 從 OOMKilled 變成 CrashLoopBackOff，key 不同就沒擋住。改成退回時把「哪個修法失敗過」
+# 寫在 Deployment 的 annotation（退回本來就要改這個物件，不會多觸發一次重建），之後依「服務＋修法」擋。
+ANN_FAILED_FIXES = "zerotouch.k8s/healer-failed-fixes"
+FAILED_FIX_HOLD_S = 6 * 3600   # 退回後 6 小時內不再自動做同一個修法（和擴大偵測的去重時間相同）
 EVAL_NS_PREFIX = "healer-eval-"
 NOTIFY_ONLY_NAMESPACES = {"default"}
+
+
+def _failed_fixes(annotations: Optional[Dict]) -> Dict[str, float]:
+    import json
+    try:
+        d = json.loads((annotations or {}).get(ANN_FAILED_FIXES) or "{}")
+        return {str(k): float(v) for k, v in d.items()} if isinstance(d, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def failed_fix_mark(annotations: Optional[Dict], action: str, now: Optional[float] = None) -> str:
+    """回傳要寫進 ANN_FAILED_FIXES 的值：記下 action 這次失敗的時間，順便清掉過期的。"""
+    import json
+    now = now or time.time()
+    d = {k: v for k, v in _failed_fixes(annotations).items() if now - v < FAILED_FIX_HOLD_S}
+    d[action] = int(now)
+    return json.dumps(d, sort_keys=True)
+
+
+def failed_fix_recent(annotations: Optional[Dict], action: str, now: Optional[float] = None) -> bool:
+    """這個服務在 FAILED_FIX_HOLD_S 內，同一個修法驗證失敗並退回過。"""
+    t = _failed_fixes(annotations).get(action)
+    return t is not None and (now or time.time()) - t < FAILED_FIX_HOLD_S
 
 
 def enabled() -> bool:

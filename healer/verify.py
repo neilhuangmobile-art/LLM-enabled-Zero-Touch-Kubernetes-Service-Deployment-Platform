@@ -167,7 +167,10 @@ def evaluate(apps_api, core_api, item: Dict, now: Optional[float] = None) -> Dic
         if created >= fixed - 1:
             restarts = sum(cs.restart_count or 0 for cs in (p.status.container_statuses or []))
             if restarts:
-                return _final(item, now, f"修復後建立的 {p.metadata.name} 又重啟了 {restarts} 次")
+                # 2026-11-30：標出「還是被 OOMKilled」，調高記憶體後還不夠時可以再調一次，而不是直接退回（escalate_memory）
+                oom = any(_oom_killed(cs) for cs in (p.status.container_statuses or []))
+                return _final(item, now, f"修復後建立的 {p.metadata.name} 又重啟了 {restarts} 次"
+                              + ("（還是記憶體不足 OOMKilled）" if oom else ""), oom=oom)
     try:
         evs = core_api.list_namespaced_event(ns).items
     except Exception:  # noqa: BLE001
@@ -181,16 +184,26 @@ def evaluate(apps_api, core_api, item: Dict, now: Optional[float] = None) -> Dic
         if e.reason in BAD_EVENT_REASONS and obj is not None and (obj.name in names or obj.name == name):
             t = _ts(getattr(e, "last_timestamp", None) or getattr(e, "event_time", None))
             if t and t > fixed + 5:
-                return _final(item, now, f"修復後又出現 {e.reason} 事件")
+                return _final(item, now, f"修復後又出現 {e.reason} 事件", oom=e.reason == "OOMKilling")
     if not problems and now >= item["due"]:
         return {"state": "ok", "why": "更新完成、全部可用、Pod 就緒超過 90 秒、沒有新的錯誤事件"}
     return _final(item, now, "；".join(problems[:3]) or "還在觀察") if now >= item["deadline"] else \
         {"state": "wait", "why": "；".join(problems[:3]) or "還在觀察"}
 
 
-def _final(item: Dict, now: float, why: str) -> Dict:
-    """有明確壞掉的跡象：過了最早判斷時間就算失敗，否則先等。"""
-    return {"state": "fail", "why": why} if now >= item["due"] else {"state": "wait", "why": why}
+def _final(item: Dict, now: float, why: str, oom: bool = False) -> Dict:
+    """有明確壞掉的跡象：過了最早判斷時間就算失敗，否則先等。oom：失敗原因還是記憶體不足。"""
+    if now < item["due"]:
+        return {"state": "wait", "why": why}
+    return {"state": "fail", "why": why, **({"oom": True} if oom else {})}
+
+
+def _oom_killed(cs) -> bool:
+    for st in (getattr(cs, "state", None), getattr(cs, "last_state", None)):
+        t = getattr(st, "terminated", None) if st is not None else None
+        if t is not None and (t.reason or "") == "OOMKilled":
+            return True
+    return False
 
 
 def rollback(apps_api, item: Dict) -> Dict:
@@ -200,8 +213,13 @@ def rollback(apps_api, item: Dict) -> Dict:
         return {"ok": False, "message": "這個動作沒有可以退回的設定"}
 
     full = bool(item.get("full_template") and snap.get("template") is not None)
+    from healer import guard
 
     def mutate(d):
+        # 2026-11-30 盲測 b01：記下這個修法失敗過，之後同一服務不再自動重做（guard.failed_fix_recent）
+        ann = dict(d.metadata.annotations or {})
+        ann[guard.ANN_FAILED_FIXES] = guard.failed_fix_mark(ann, item.get("action") or "unknown")
+        d.metadata.annotations = ann
         if full:
             d.spec.template = copy.deepcopy(snap["template"])
             return {"restored": ["template"]}

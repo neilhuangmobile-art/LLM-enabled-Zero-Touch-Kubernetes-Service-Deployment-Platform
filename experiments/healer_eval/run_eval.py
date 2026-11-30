@@ -140,6 +140,17 @@ def tick_new_features(apps, core, guard, verify, ns, rec, detect=None):
         verify.PENDING.pop(item["key"])
         rec["verify"].append(r["state"])
         if r["state"] == "fail":
+            # 2026-11-30：照網站背景迴圈，還是 OOMKilled 就在上限內再調一次（舊版沒有 escalate_memory）
+            try:
+                from healer.remediate import escalate_memory
+            except ImportError:
+                escalate_memory = None
+            esc = escalate_memory(item, r) if escalate_memory else None
+            if esc:
+                rec["acted"] += 1
+                rec["remediations"].append({"action": "increase_memory", "ok": True, "message": esc["message"][:200],
+                                            "details": esc.get("details")})
+                continue
             back = verify.rollback(apps, item)
             rec["rolled_back"] = rec["rolled_back"] or bool(back.get("ok"))
             for _ in range(guard.MAX_FAILURES):

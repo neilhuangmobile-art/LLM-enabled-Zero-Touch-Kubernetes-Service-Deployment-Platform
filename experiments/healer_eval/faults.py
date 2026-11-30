@@ -87,6 +87,9 @@ CASES: List[Dict] = [
     # 1. 記憶體不足：真的需要比上限多一點，調高一次就會好
     _case("oom-py", "oom", "python 需要 100MB、上限 64Mi", "increase_memory", False, True,
           deployment("oom-py", PY, _alloc_py(100), mem_limit="64Mi", mem_request="64Mi")),
+    # 2026-11-30：需要超過兩倍，調一次還是 OOM，要再調第二次（remediate.escalate_memory）
+    _case("oom-twice", "oom", "busybox 吃 150MB、上限 60Mi（要調兩次）", "increase_memory", False, True,
+          deployment("oom-twice", BUSYBOX, _sh("head -c 150m /dev/zero | tail; sleep 999999"), mem_limit="60Mi", mem_request="30Mi")),
     _case("oom-busybox", "oom", "busybox 吃 90MB、上限 80Mi", "increase_memory", False, True,
           deployment("oom-busybox", BUSYBOX, _sh("head -c 90m /dev/zero | tail; sleep 999999"), mem_limit="80Mi", mem_request="40Mi")),
     # 2. 程式本身的錯：正確答案是停手

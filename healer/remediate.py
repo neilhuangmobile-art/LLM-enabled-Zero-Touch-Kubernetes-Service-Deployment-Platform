@@ -88,6 +88,21 @@ def remediate(issue: dict, diagnosis: dict, dry_run: bool = False) -> dict:
             return result
         if owner:
             issue = {**issue, "deployment": owner["name"]}
+        # 2026-11-30 盲測 b01：同一服務同一修法剛驗證失敗退回過 → 不重做（原本退回後又做了一次一樣的）
+        if issue.get("deployment"):
+            ann = _deployment_annotations(issue)
+            if wants_revert and guard.failed_fix_recent(ann, "revert_recent_change"):
+                wants_revert = False
+            if action in guard.AUTO_ACTIONS and guard.failed_fix_recent(ann, action):
+                result = {"ok": True, "action": "manual_inspect", "blocked_action": action,
+                          "message": (f"{issue['deployment']} 剛才自動做過同樣的處理，但驗證沒有修好、已經退回，"
+                                      f"{guard.FAILED_FIX_HOLD_S // 3600} 小時內不會再自動重做。"
+                                      f"診斷建議：{diagnosis.get('suggestion', '')}"),
+                          "timestamp": datetime.utcnow().isoformat(),
+                          "problem_key": guard.Limiter.key(namespace, issue["deployment"],
+                                                           guard.problem_class(issue.get("reason")))}
+                _log_remediation(pod_name, namespace, action, result)
+                return result
     if wants_revert and issue.get("deployment"):
         r = _guarded_revert_recent(issue)
         if r is not None:
@@ -432,6 +447,55 @@ def _guarded_increase_memory(issue: dict, diagnosis: dict) -> dict:
     return {"ok": True, "message": f"已把 {name} 的記憶體上限從 {ch['old_limit']} 調到 {ch['limit']}{req}，接下來會確認有沒有修好",
             "details": {"old": ch["old_limit"], "new": ch["limit"], "old_request": ch.get("old_request"),
                         "new_request": ch.get("request")}, "verify_pending": True, "gitops": gitops}
+
+
+def escalate_memory(item: dict, verdict: dict) -> Optional[dict]:
+    """2026-11-30 盲測 b01：調高記憶體後驗證失敗、而且還是 OOMKilled → 在上限內再調一次（×2），不直接退回。
+    K8s 不會記錄被 OOMKilled 當下實際用了多少，所以沒辦法照實際用量算；改成「還是 OOM 就再加倍」，
+    仍受 guard.MAX_MEMORY_BUMPS（同一服務最多 2 次）和 4Gi 平台上限限制。
+    再調一次時沿用第一次的快照：之後還是沒好，就一路退回到 Healer 動手之前的設定。
+    回傳 None：不適用（不是記憶體、不是 OOM、已達上限），呼叫端照原本流程退回。"""
+    from healer import guard, verify
+    if item.get("action") != "increase_memory" or not verdict.get("oom") or not guard.enabled():
+        return None
+    from healer.verify import apply_patch, SkipPatch
+    namespace, name = item["namespace"], item["deployment"]
+    _load_k8s_config()
+    apps = k8s_client.AppsV1Api()
+
+    def mutate(d):
+        cs = d.spec.template.spec.containers or []
+        c = cs[0] if len(cs) == 1 else None
+        if c is None:
+            raise SkipPatch("有多個容器，不確定是哪一個記憶體不足")
+        res = c.resources or k8s_client.V1ResourceRequirements()
+        plan, why = guard.plan_memory_bump((res.limits or {}).get("memory"), (res.requests or {}).get("memory"),
+                                           guard.memory_bumps(d))
+        if not plan:
+            raise SkipPatch(why)
+        res.limits = {**(res.limits or {}), "memory": plan["limit"]}
+        if plan["request"]:
+            res.requests = {**(res.requests or {}), "memory": plan["request"]}
+        c.resources = res
+        ann = dict(d.metadata.annotations or {})
+        ann[guard.ANN_MEMORY_BUMPS] = str(guard.memory_bumps(d) + 1)
+        d.metadata.annotations = ann
+        return plan
+
+    try:
+        r = apply_patch(apps, namespace, name, mutate)
+    except Exception as e:  # noqa: BLE001
+        print(f"   ⚠️  再調高記憶體失敗：{e}")
+        return None
+    if not r.get("ok"):
+        return None
+    ch = r["change"]
+    verify.PENDING.register(item["key"], namespace, name, "increase_memory", item.get("snapshot"),
+                            item.get("rollback_allowed", True))
+    gitops = _record_gitops({"namespace": namespace, "deployment": name}, "increase_memory")
+    return {"ok": True, "action": "increase_memory",
+            "message": f"{name} 調高記憶體後還是不夠（又被 OOMKilled），再從 {ch['old_limit']} 調到 {ch['limit']}，接下來會確認有沒有修好",
+            "details": {"old": ch["old_limit"], "new": ch["limit"]}, "gitops": gitops}
 
 
 def _handle_increase_memory(issue: dict, diagnosis: dict, dry_run: bool) -> dict:
@@ -861,6 +925,16 @@ def _resolve_owner(issue: dict) -> dict:
         return guard.resolve_owner(pod, k8s_client.AppsV1Api())
     except Exception:  # noqa: BLE001
         return {"kind": None, "name": None}
+
+
+def _deployment_annotations(issue: dict) -> dict:
+    """讀不到就當作沒有（不擋），讀取失敗不影響原本的修復流程。"""
+    try:
+        _load_k8s_config()
+        d = k8s_client.AppsV1Api().read_namespaced_deployment(issue["deployment"], issue["namespace"])
+        return dict(d.metadata.annotations or {})
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _register_verify(issue: dict, action: str, snap, rollback_allowed: bool) -> None:

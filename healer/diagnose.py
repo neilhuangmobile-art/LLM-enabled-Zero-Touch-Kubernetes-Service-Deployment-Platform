@@ -22,8 +22,12 @@ import re
 # 「FATAL: cannot connect to database」這類常見寫法完全比對不到）
 _DEPENDENCY_RE = (r"ECONNREFUSED|connection refused|dial tcp.*refused|"
                   r"(?:cannot|can't|could not|couldn't|unable to|failed to) connect|"
-                  r"connection (?:timed out|reset)|no route to host|ENOTFOUND|"
+                  # \b：不分大小寫時 ENOTFOUND 會比中 Python 的 FileNotFoundError（2026-11-30 寫測試時發現）
+                  r"connection (?:timed out|reset)|no route to host|\bENOTFOUND\b|"
                   r"name or service not known|temporary failure in name resolution|"
+                  # 2026-11-30 盲測 b19：各語言「主機名稱查不到」「連線被拒」的標準寫法
+                  r"name does not resolve|nodename nor servname|getaddrinfo|gaierror|could not resolve host|"
+                  r"no such host|EAI_AGAIN|ConnectionRefusedError|"
                   r"連不上|無法連線")
 
 # 規則型快速分析（不需要 LLM，速度快）
@@ -50,7 +54,10 @@ _RULE_PATTERNS = [
      "create_config",
      "high", False),
     # 指令找不到（exit 126／127）：映像檔裡沒有這個程式，或啟動指令打錯，換映像檔版本沒有幫助
-    (r"executable file not found|exitcode 12[67]\b|command not found|exec format error",
+    # 2026-11-30 盲測 b20：指令寫成絕對路徑、檔案不存在時，K8s 給的是 RunContainerError＋
+    # 「exec: "/x": stat /x: no such file or directory」，原本被後面的「no such file」判成缺設定檔
+    (r"executable file not found|exitcode 12[67]\b|command not found|exec format error|"
+     r"unable to start container process[^\n]*no such file|exec: \"[^\"\n]+\": stat [^\n]*no such file",
      "啟動指令找不到或不能執行（映像檔裡沒有這個程式，或指令打錯）",
      "fix_command",
      "high", False),

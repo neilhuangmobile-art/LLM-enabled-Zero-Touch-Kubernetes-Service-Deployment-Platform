@@ -223,6 +223,26 @@ def _check_pod(pod) -> Optional[dict]:
                 "description" : WATCH_REASONS.get("OOMKilled", "記憶體不足被系統終止") + "（已自動重啟，但剛發生過）",
             }
 
+        # ── 2026-11-30 盲測 b11／b12：啟動太慢被健康檢查一直重啟時，容器大部分時間是 Running，
+        # 只有重啟之間短暫是 CrashLoopBackOff，掃描常常剛好錯過，等到退避時間拉長才抓到（第 275～310 秒）。
+        # 上一次是被強制結束（137 SIGKILL／143 SIGTERM，不是 OOM）、10 分鐘內、已經重啟 2 次以上 → 直接回報。
+        if (last and last.reason != "OOMKilled" and last.exit_code in (137, 143)
+                and (cs.restart_count or 0) >= 2 and _recent(last.finished_at, minutes=10)):
+            return {
+                "pod_name"    : pod_name,
+                "namespace"   : namespace,
+                "container"   : cs.name,
+                "reason"      : "Error",
+                "message"     : last.message or "",
+                "restart_count": cs.restart_count,
+                "exit_code"   : last.exit_code,
+                "last_reason" : last.reason or "",
+                "phase"       : phase,
+                "detected_at" : datetime.utcnow().isoformat(),
+                "description" : f"容器最近反覆被強制結束（結束碼 {last.exit_code}，已重啟 {cs.restart_count} 次），"
+                                "常見原因是健康檢查失敗被重啟",
+            }
+
     return None
 
 
