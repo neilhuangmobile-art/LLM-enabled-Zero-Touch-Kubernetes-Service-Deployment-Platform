@@ -1,5 +1,7 @@
 """Healer 補強方案階段 4.3～4.5：模型結論要引用證據、過去修法只用結構化欄位、輸出限長（2026-11-25）。"""
 import os
+
+import pytest
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,8 +24,8 @@ def _llm(monkeypatch, **diag):
     def fake(ctx):
         sent.update(ctx)
         return {"root_cause": "x", "severity": "high", "action": "check_dependencies", "suggestion": "y", **diag}
-    monkeypatch.setattr("llama_client.diagnose_with_llm", fake, raising=False)
-    import llama_client
+    # llama_client 會連帶 import torch，CI 沒裝：缺依賴時跳過，不要讓整批 collection 失敗（CLAUDE.md 測試一節）
+    llama_client = pytest.importorskip("llama_client")
     monkeypatch.setattr(llama_client, "diagnose_with_llm", fake)
     monkeypatch.setattr(hd, "past_fixes", lambda ns, app, records=None: "")
     return sent

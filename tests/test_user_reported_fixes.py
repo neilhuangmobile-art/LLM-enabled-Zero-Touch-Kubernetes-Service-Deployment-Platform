@@ -38,8 +38,8 @@ def test_frontend_rule_still_matches_real_updates(text, name, image):
 
 @pytest.fixture(scope="module")
 def web():
-    import web_demo
-    return web_demo
+    # web_demo 會連帶 import flask／torch，CI 沒裝：缺依賴時跳過（CLAUDE.md 測試一節）
+    return pytest.importorskip("web_demo")
 
 
 @pytest.mark.parametrize("text", NOT_UPDATE)
