@@ -4100,7 +4100,8 @@ function renderSourcesHTML(sources){
   </details>`;
 }
 
-function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// 2026-12-01：先轉成字串。port 是數字，原本 escHtml(spec.port) 直接丟例外、被外層 catch 吞掉，port 被佔用的確認視窗永遠不會出現
+function escHtml(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // 更新「思考中」文字但不重建元素（沒有 indicator 就建一個）
 function setTyping(label){ appendTyping(label); }
@@ -4114,8 +4115,17 @@ const DESTRUCTIVE_KINDS = ['scale','update_image','rollback','delete','healer_fi
 const READ_ACTIONS = ['list_pods','list_deployments','gitops_log','cluster_metrics','healer_scan',
                       'describe_pod','pod_health','describe_deployment','report'];
 
+// 2026-12-01：緊接「個／副本／份／台」的國字數字轉成數字（後端 agents/timeslot.cn_qty_to_digits 同一套規則）
+function cnQtyToDigits(s){
+  const N = {'一':1,'二':2,'兩':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+  return s.replace(/(十[一二三四五六七八九]?|[一二兩两三四五六七八九]十?)(?=\s*(?:個(?!人|別|性)|副本|份|台|pods?))/gi, (m) => {
+    if (m[0] === '十') return String(10 + (m.length > 1 ? N[m[1]] : 0));
+    if (m.endsWith('十')) return String(N[m[0]] * 10);
+    return String(N[m]);
+  });
+}
 function matchClientRule(text){
-  const t = text.trim();
+  const t = cnQtyToDigits(text.trim());
   const rules = [
     // 分時擴縮與休眠（2026-10-11，後端 _INTENT_RULES 有同樣的規則）；放最前面，「白天調成 3 個」不能被擴縮規則搶走
     ['as_wake', /^(?:請|幫我)?\s*(?:喚醒|叫醒|wake\s*(?:up)?)\s*([a-z0-9][a-z0-9-]*)/i, m=>({name:m[1]})],
@@ -6229,6 +6239,8 @@ function renderDoneCard(flow){
   }
   let note = '';
   if(ro.state === 'timeout') note = `<div class="err" style="display:block">已經等了 5 分鐘，副本還沒全部就緒。可能是映像檔下載太慢或啟動失敗，點「查看服務」看原因，或說「${esc(s.app_name)} 有沒有壞」請 Healer 檢查。</div>`;
+  if(ro.state === 'failed' && ro.why === 'image') note = `<div class="err" style="display:block"><b>下載不到映像檔「${esc(s.image || '')}」</b>。通常是名稱或版本打錯，或這是需要登入的私有映像檔。請確認名稱後再部署一次；這個服務不會自己好起來，可以說「${esc(s.app_name)} 刪掉」把它移除。</div>`;
+  if(ro.state === 'failed' && ro.why === 'crash') note = `<div class="err" style="display:block"><b>程式啟動後一直結束、反覆重啟</b>。點「查看服務」看程式印出的錯誤訊息，或說「${esc(s.app_name)} 有沒有壞」請 Healer 檢查原因。</div>`;
   return flowShell(flow, flowHead(`<span class="id">${esc(s.app_name || '')}</span>`, ro.state === 'running' ? '<span class="meta"><b class="state s-run"><i></i>部署完成</b></span>' : stepsHTML(3)) + legsHTML(flow) + `
     <div class="body" style="padding-top:0">${note}<div class="dim">${esc(s.image || '')}，${esc(s.pods ?? '')} 個副本${s.port ? `，Port ${esc(s.port)}` : ''}</div></div>
     <div class="foot" style="justify-content:flex-start">
@@ -6244,6 +6256,7 @@ async function trackRollout(id){
   if(!name) return;
   flow._tracking = true;
   const started = Date.now();
+  let loops = 0;
   flow.rollout = Object.assign({}, flow.rollout || {}, {state:'syncing'});
   persistFlowCard(id);
   try{
@@ -6258,6 +6271,18 @@ async function trackRollout(id){
           flow.rollout = {state:(dep.replicas > 0 && dep.ready >= dep.replicas) ? 'running' : 'syncing', ready:dep.ready || 0, replicas:dep.replicas || 0};
           if(flow.rollout.state === 'running'){ flow._tracking = false; persistFlowCard(id); return; }
           if(changed) persistFlowCard(id);
+        }
+        // 2026-12-01 展前檢查：映像檔打錯或程式一啟動就結束，不要讓使用者乾等 5 分鐘才看到籠統提示
+        loops = (loops || 0) + 1;
+        if(Date.now() - started > 12000 && loops % 3 === 0){
+          const pd = await getJSON('/api/pods/' + encodeURIComponent(name)).catch(() => null);
+          const cs = ((pd && pd.pods) || []).flatMap(p => p.containers || []);
+          const pull = cs.find(c => /ErrImagePull|ImagePullBackOff|InvalidImageName/.test(c.reason || ''));
+          const crash = cs.find(c => /CrashLoopBackOff/.test(c.reason || '') || (c.restart_count || 0) >= 3);
+          if(pull || crash){
+            flow.rollout = Object.assign({}, flow.rollout, {state:'failed', why: pull ? 'image' : 'crash'});
+            return;
+          }
         }
       }catch(e){ /* 暫時讀不到就下一輪再試 */ }
     }
@@ -6298,7 +6323,7 @@ function hydrateChatFlows(){
     const mm = String(m.content || '').match(/data-flow-state="([^"]*)"/);
     if(!mm) return;
     let st; try { st = JSON.parse(decodeURIComponent(mm[1])); } catch(e){ return; }
-    if(st.kind === 'deploy' && st.step === 'done' && (!st.rollout || st.rollout.state !== 'running') && st.rollout?.state !== 'timeout' && st.rollout?.state !== 'cron'){
+    if(st.kind === 'deploy' && st.step === 'done' && (!st.rollout || st.rollout.state !== 'running') && st.rollout?.state !== 'timeout' && st.rollout?.state !== 'failed' && st.rollout?.state !== 'cron'){
       chatFlows[st.id] = st; resume.push(st.id); return;
     }
     // 預約卡的按鈕操作的是伺服器上的預約（不靠記憶體），重新整理後照樣能用；狀態以伺服器為準重抓
@@ -7604,6 +7629,9 @@ def _rule_intent(message: str):
     msg = (message or "").strip()
     if not msg:
         return None
+    # 2026-12-01：「白天開三個」的國字數量先轉成數字，分時擴縮與擴縮規則才比對得到（前端 matchClientRule 同步處理）
+    from agents.timeslot import cn_qty_to_digits
+    msg = cn_qty_to_digits(msg)
     for action, rx, groupmap in _INTENT_RULES:
         m = rx.search(msg)
         if not m:

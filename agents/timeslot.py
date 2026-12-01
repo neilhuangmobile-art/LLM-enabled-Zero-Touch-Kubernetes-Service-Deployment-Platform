@@ -87,9 +87,28 @@ def _app_name(text: str) -> Optional[str]:
     return None
 
 
+_CN_NUM = {"一": 1, "二": 2, "兩": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+_CN_QTY = re.compile(r"(十[一二三四五六七八九]?|[一二兩两三四五六七八九]十?)(?=\s*(?:個(?!人|別|性)|副本|份|台|pods?))", re.I)
+# 「平日 2 個週末 1 個」中間沒標點：數量後面緊接另一個時段詞時補一個頓號，才切得開兩個時段
+_QTY_THEN_SLOT = re.compile(r"(\d+\s*(?:個|副本|份|台))\s*(?=(?:白天|晚上|夜間|晚間|深夜|凌晨|上班|辦公|平日|工作日|週末|周末|假日|其他|其餘|\d{1,2}\s*點))")
+
+
+def cn_qty_to_digits(text: str) -> str:
+    """2026-12-01：把緊接「個／副本／份／台」的國字數字換成阿拉伯數字（「白天開三個」→「白天開3個」）。
+    只動這種組合，其他地方的國字（例如服務描述）不變。支援 1～99。"""
+    def conv(m):
+        s = m.group(1)
+        if s.startswith("十"):
+            return str(10 + (_CN_NUM[s[1]] if len(s) > 1 else 0))
+        if s.endswith("十"):
+            return str(_CN_NUM[s[0]] * 10)
+        return str(_CN_NUM[s])
+    return _CN_QTY.sub(conv, text or "")
+
+
 def parse_schedule(text: str, app: str = None) -> Dict:
     """一句話 → {"ok": True, "plan": {...}} 或 {"ok": False, "error": "..."}。"""
-    text = (text or "").strip()[:300]
+    text = _QTY_THEN_SLOT.sub(lambda m: m.group(1) + "、", cn_qty_to_digits((text or "").strip()[:300]))
     app = app or _app_name(text)
     if not app:
         return {"ok": False, "error": "要調整哪一個服務？請把服務名稱一起講，例如「shop-web 白天 3 個、晚上 1 個」。"}

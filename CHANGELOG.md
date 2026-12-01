@@ -2140,3 +2140,16 @@ Docker Hub 對照映像檔，Gemini 改寫中文情境）、`scripts/rag/fetch_k
   - 開發題組 35 題最終版 35/35：該修的 7 題都驗證通過、9 題擴大偵測都報對、對照組沒有誤報、修壞 0。
   - 新增 `tests/test_healer_detect.py`、`test_healer_stage3.py`、`test_healer_logsift.py`、`test_healer_evidence.py`、`test_remote_verify.py`、`test_cronjob_policy.py`；兩個客戶叢集測試改成 2 個副本（單副本現在只通知）；完整 pytest 全過。
   - 細節：`docs/bench_record/2026-11-25_Healer階段2到5評估.md`、`docs/security_review.md` 第 71 節。
+
+### 2026-12-01 — 專題展前最終檢查：Playwright 全系統測試與 3 個修正
+
+- **口語的國字數量**：「qa-web 白天開三個，晚上留一個就好」原本比對不到分時擴縮規則，被分類器判成立即擴縮（3→1，按下確認就馬上縮成 1 個）。
+  `agents/timeslot.cn_qty_to_digits()` 把緊接「個／副本／份／台」的國字數字轉成阿拉伯數字（「個人」「個別」不轉），後端 `_rule_intent`、前端 `matchClientRule`、`parse_schedule` 共用；
+  `parse_schedule` 另外把「平日 2 個週末 1 個」這種沒有標點的時段自動斷開。
+- **port 被佔用的確認視窗從來沒出現過**：`escHtml(spec.port)` 收到數字直接丟例外，被 `flowToReview` 外層的 catch 吞掉，流程靜靜地跳到審查。
+  `escHtml` 改成先轉字串（34 個呼叫點只會更正確，不會改變字串的行為）。
+- **映像檔打錯時乾等 5 分鐘**：部署進度追蹤 12 秒後開始查 Pod 狀態，遇到下載不到映像檔（ErrImagePull／ImagePullBackOff）或程式反覆重啟，
+  立刻停止等待並在卡片上說明原因與下一步（實測約 25 秒出現）。
+- **為什麼**：都是展場參觀者很可能做到的操作，前兩項會讓使用者被誤導或錯過提醒（靜默失敗）。
+- **驗證**：新增 `tests/test_cn_qty_schedule.py`（13 個）；完整 pytest 通過；Playwright 測試 `D:\zt-video\qa\e2e_final.mjs`（36 題、全部自己寫的口語句子，不用題庫），
+  結果與截圖在 `D:\zt-video\qa\out\`。另外新增 `scripts/expo_check.ps1`，在展場電腦上一鍵檢查版本、顯示卡、模型、叢集、網站模式與部署解析速度。
