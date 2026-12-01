@@ -186,3 +186,47 @@ def test_name_resolution_errors_are_dependency():
                 "dial tcp: lookup db on 10.96.0.10:53: no such host",
                 "ConnectionRefusedError: [Errno 111] Connection refused"]:
         assert _diag(logs="Traceback (most recent call last):\n" + log)["action"] == "check_dependencies", log
+
+
+# ── 第二次盲測 b10：多副本滾動更新時，舊 Pod 的探針失敗事件不算「修完又壞」──────────
+def _vpod(name, created, ready_since):
+    t = lambda s: datetime.fromtimestamp(s, tz=timezone.utc)  # noqa: E731
+    return NS(metadata=NS(name=name, creation_timestamp=t(created)),
+              status=NS(conditions=[NS(type="Ready", status="True", last_transition_time=t(ready_since))],
+                        container_statuses=[NS(restart_count=0)]))
+
+
+def _vdeploy():
+    d = _deploy()
+    d.status = k8s.V1DeploymentStatus(available_replicas=1, updated_replicas=1, observed_generation=3,
+                                      replicas=1, unavailable_replicas=None)
+    return d
+
+
+def _vcore(pods, events):
+    from unittest.mock import MagicMock
+    core = MagicMock()
+    core.list_namespaced_pod.return_value = NS(items=pods)
+    core.list_namespaced_event.return_value = NS(items=events)
+    return core
+
+
+def _ev(obj, ts, reason="Unhealthy", msg="Liveness probe failed: connection refused"):
+    return NS(reason=reason, message=msg, involved_object=NS(name=obj),
+              last_timestamp=datetime.fromtimestamp(ts, tz=timezone.utc), event_time=None)
+
+
+def test_old_pod_probe_event_during_rollout_is_ignored():
+    from unittest.mock import MagicMock
+    apps = MagicMock()
+    apps.read_namespaced_deployment.return_value = _vdeploy()
+    item = {"key": "k", "namespace": "user-a", "deployment": "web", "action": "fix_probe", "snapshot": None,
+            "rollback_allowed": True, "fixed_at": 1000.0, "due": 1090.0, "deadline": 1300.0}
+    new = _vpod("web-new-1", created=1005, ready_since=1070)
+    # 舊版 Pod（修復前建立）在修復後發出 Liveness probe failed：不算
+    old = _vpod("web-old-1", created=900, ready_since=950)
+    r = verify.evaluate(apps, _vcore([old, new], [_ev("web-old-1", 1050)]), item, now=1200)
+    assert r["state"] == "ok", r
+    # 新 Pod 發出的一樣要算
+    r = verify.evaluate(apps, _vcore([new], [_ev("web-new-1", 1150)]), item, now=1200)
+    assert r["state"] == "fail" and "Unhealthy" in r["why"]

@@ -155,9 +155,13 @@ def evaluate(apps_api, core_api, item: Dict, now: Optional[float] = None) -> Dic
         problems.append(f"更新還沒完成或還沒全部可用（可用 {st.available_replicas or 0}/{want}）")
     sel = ",".join(f"{k}={v}" for k, v in (d.spec.selector.match_labels or {}).items())
     pods = core_api.list_namespaced_pod(ns, label_selector=sel).items if sel else []
+    # 2026-11-30 第二次盲測 b10：多副本滾動更新時，舊版本的 Pod 還在、照舊被 liveness 判定失敗，
+    # 它的 Unhealthy 事件被當成「修完又壞」而退回。事件只看修復後建立的 Pod；舊 Pod 有沒有換掉，
+    # 由上面的「更新完成、全部可用」判斷（更新卡住會在期限到時判定失敗）。
     names = set()
     for p in pods:
-        names.add(p.metadata.name)
+        if (_ts(p.metadata.creation_timestamp) or 0) >= fixed - 1:
+            names.add(p.metadata.name)
         ready = next((c for c in (p.status.conditions or []) if c.type == "Ready"), None)
         if not ready or ready.status != "True":
             problems.append(f"{p.metadata.name} 還沒就緒")

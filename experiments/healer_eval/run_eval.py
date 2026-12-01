@@ -139,6 +139,7 @@ def tick_new_features(apps, core, guard, verify, ns, rec, detect=None):
             continue
         verify.PENDING.pop(item["key"])
         rec["verify"].append(r["state"])
+        rec.setdefault("verify_why", []).append(str(r.get("why") or "")[:200])   # 2026-11-30：盲測 b10 查不到失敗原因
         if r["state"] == "fail":
             # 2026-11-30：照網站背景迴圈，還是 OOMKilled 就在上限內再調一次（舊版沒有 escalate_memory）
             try:
@@ -322,7 +323,7 @@ def run(args):
                    "diag_root": rec.get("diag_root", [])[:2],
                    "expected_action": c["expected_action"], "expected_hands_off": c["expected_hands_off"],
                    **judge(apps, c, st["ns"], rec), "detect_s": rec["detect_s"], "diag_ms": rec["diag_ms"],
-                   "fix_s": rec["fix_s"], "stable_s": rec["stable_s"], "verify": rec["verify"],
+                   "fix_s": rec["fix_s"], "stable_s": rec["stable_s"], "verify": rec["verify"], "verify_why": rec.get("verify_why", []),
                    "rolled_back": rec["rolled_back"], "remediations": rec["remediations"][:6],
                    "errors": rec.get("errors", [])[:3], "code_root": args.code_root, "llm": args.llm}
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

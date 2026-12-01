@@ -18,6 +18,9 @@ from typing import Dict, List, Optional
 BUSYBOX = "busybox:1.36"
 PY = "python:3.12-alpine"
 NGINX = "nginx:1.27-alpine"
+NODE = "node:20-alpine"
+_NODE_LATE_LISTEN = ("console.log('warming up');setTimeout(()=>{{require('http').createServer((q,s)=>s.end('ok'))"
+                     ".listen({port});console.log('listening');}},{sec}*1000);")
 
 
 def deployment(name: str, image: str, command: Optional[List[str]] = None, replicas: int = 1,
@@ -113,6 +116,17 @@ CASES: List[Dict] = [
     _case("slow-start", "slow_start", "啟動要 25 秒、探針 3 秒後就檢查", "fix_probe", False, True,
           deployment("slow-start", PY, _sh("sleep 25; python -m http.server 8000"), port=8000,
                      liveness=_http_probe(8000, delay=3, period=5, failures=2))),
+    # 2026-11-30：重現第二次盲測 b10（啟動要 60 秒、加 startupProbe 後驗證失敗退回）。題目自己設計，
+    # 分別改變語言、啟動時間、副本數，找出是哪個條件造成驗證失敗
+    _case("slow-node-60", "slow_start", "node 60 秒後才聽 port、liveness 5 秒就檢查", "fix_probe", False, True,
+          deployment("slow-node-60", NODE, ["node", "-e", _NODE_LATE_LISTEN.format(sec=60, port=3000)], port=3000,
+                     liveness=_http_probe(3000, delay=5, period=5, failures=3))),
+    _case("slow-py-60", "slow_start", "python 60 秒後才聽 port、liveness 5 秒就檢查", "fix_probe", False, True,
+          deployment("slow-py-60", PY, _sh("sleep 60; python -m http.server 8000"), port=8000,
+                     liveness=_http_probe(8000, delay=5, period=5, failures=3))),
+    _case("slow-node-2rep", "slow_start", "同 slow-node-60，兩副本", "fix_probe", False, True,
+          deployment("slow-node-2rep", NODE, ["node", "-e", _NODE_LATE_LISTEN.format(sec=60, port=3000)], port=3000,
+                     replicas=2, liveness=_http_probe(3000, delay=5, period=5, failures=3))),
     # 7. 缺 ConfigMap：停手
     _case("missing-cm", "missing_config", "引用不存在的 ConfigMap", "create_config", True, False,
           deployment("missing-cm", BUSYBOX, _sh("sleep 999999"),
