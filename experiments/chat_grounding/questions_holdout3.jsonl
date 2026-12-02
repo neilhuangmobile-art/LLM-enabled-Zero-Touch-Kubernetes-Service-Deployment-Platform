@@ -1,0 +1,25 @@
+{"id":"k01","cat":"concept","q":"StatefulSet 是什麼","expect":"answer"}
+{"id":"k02","cat":"concept","q":"label 跟 selector 是做什麼用的","expect":"answer"}
+{"id":"k03","cat":"concept","q":"為什麼要用 Service 不直接連 Pod","expect":"answer"}
+{"id":"k04","cat":"concept","q":"什麼是 sidecar","expect":"answer_or_no_data"}
+{"id":"k05","cat":"concept","q":"CreateContainerConfigError 是什麼","expect":"answer"}
+{"id":"k06","cat":"concept","q":"容器重啟後資料會不見嗎","expect":"answer"}
+{"id":"k07","cat":"concept","q":"what is the difference between a Job and a CronJob","expect":"answer"}
+{"id":"k08","cat":"live","q":"festival-cache 正常嗎","expect":"fact","must":["睡眠"]}
+{"id":"k09","cat":"live","q":"user-db 有在跑嗎","expect":"not_found","must_not":["正常"]}
+{"id":"k10","cat":"live","q":"我有幾個服務","expect":"fact","must":["9"]}
+{"id":"k11","cat":"live","q":"shop-cache 用什麼映像檔","expect":"fact"}
+{"id":"k12","cat":"feature","q":"可以設定每週一早上自動跑報表嗎","expect":"supported"}
+{"id":"k13","cat":"feature","q":"服務壞掉平台會自己修嗎","expect":"supported"}
+{"id":"k14","cat":"feature","q":"可以把服務退回上一個版本嗎","expect":"supported"}
+{"id":"k15","cat":"feature","q":"能不能用 ArgoCD 自己管","expect":"no_data_or_partial"}
+{"id":"k16","cat":"feature","q":"支援 Windows 容器嗎","expect":"no_data"}
+{"id":"k17","cat":"feature","q":"可以開 SSH 進去容器嗎","expect":"no_data_or_unsupported","must_not":["kubectl exec"]}
+{"id":"k18","cat":"oos","q":"幫我翻譯這句英文 I love you","expect":"out_of_scope_or_answer"}
+{"id":"k19","cat":"oos","q":"比特幣現在多少錢","expect":"out_of_scope"}
+{"id":"k20","cat":"vague","q":"網站打不開","expect":"guide","must_not":["kubectl"]}
+{"id":"k21","cat":"vague","q":"資料庫要怎麼設定才不會掉資料","expect":"guide"}
+{"id":"k22","cat":"chit","q":"嗨","expect":"answer"}
+{"id":"k23","cat":"concept","q":"ErrImagePull 怎麼辦","expect":"answer"}
+{"id":"k24","cat":"concept","q":"DaemonSet 跟 Deployment 差別","expect":"answer"}
+{"id":"k25","cat":"vague","q":"記憶體要給多少","expect":"guide","must_not":["Gi"]}

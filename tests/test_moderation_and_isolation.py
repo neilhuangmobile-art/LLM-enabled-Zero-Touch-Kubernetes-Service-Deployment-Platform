@@ -168,10 +168,15 @@ class TestChatModerationFlow:
             "core.gemini_client.classify_malicious_intent",
             lambda msg: {"malicious": False, "reason": ""},
         )
-        monkeypatch.setattr(web_demo, "chat_llama", lambda grounded, history: ("ok reply", []))
+        monkeypatch.setattr(web_demo, "chat_llama", lambda grounded, history, **kw: ("ok reply", []))
+        # 2026-12-02 問答加了逐句核對（core/grounding）；這題只測審核放行，核對直接放行
+        monkeypatch.setattr("core.grounding.check", lambda reply, ev, q="": {"text": reply, "dropped": [], "ratio_dropped": 0})
         resp = client.post("/api/chat", json={"message": "什麼是 Kubernetes 的 Pod？"})
         assert resp.status_code == 200
-        assert resp.get_json()["reply"] == "ok reply"
+        # 2026-12-02 概念題改由 core/k8s_glossary 直接回答，不一定經過模型；這題測的是「沒被當成違規」
+        reply = resp.get_json()["reply"]
+        assert reply and "違規" not in reply
+        assert web_demo.USERS["frank"].get("violation_count", 0) == 0
 
     def test_malicious_message_recorded_as_violation_without_banning(self, client, monkeypatch):
         self._register_and_login(client, "grace")
@@ -198,7 +203,9 @@ class TestChatModerationFlow:
         monkeypatch.setattr("core.gemini_client.classify_malicious_intent",
                             lambda msg: {"malicious": False, "reason": ""})
         resp = client.post("/api/chat", json={"message": "這個系統怎麼用？"})
-        assert resp.get_json().get("source") == "system_help"
+        # 2026-12-02 平台介紹改由答案卡（core/answer_cards）回答；這題測的是「沒被當成違規、有正常回答」
+        src = resp.get_json().get("source") or ""
+        assert src == "system_help" or src.startswith("card:")
         assert web_demo.USERS["judy"].get("violation_count", 0) == 0
 
     def test_third_malicious_message_bans_and_clears_session(self, client, monkeypatch):
@@ -224,7 +231,7 @@ class TestChatModerationFlow:
             raise RuntimeError("gemini down")
 
         monkeypatch.setattr("core.gemini_client.classify_malicious_intent", _raise)
-        monkeypatch.setattr(web_demo, "chat_llama", lambda grounded, history: ("fallback reply", []))
+        monkeypatch.setattr(web_demo, "chat_llama", lambda grounded, history, **kw: ("fallback reply", []))
         resp = client.post("/api/chat", json={"message": "hello"})
         # Gemini 掛掉（fail-open）不該讓使用者完全用不了 Chat
         assert resp.status_code == 200

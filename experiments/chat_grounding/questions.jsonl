@@ -1,0 +1,39 @@
+{"id":"d01","set":"dev","cat":"vague","q":"我想建立一個遊戲100人玩，要如何設定規格","expect":"guide","must_not":["apiVersion","latest","ELK"]}
+{"id":"d02","set":"dev","cat":"vague","q":"我要做一個線上商店，大概 500 人會用，需要多少資源","expect":"guide","must_not":["玩家分數"]}
+{"id":"d03","set":"dev","cat":"vague","q":"我想架一個聊天室給全班 40 人用，要怎麼弄","expect":"guide","must_not":["玩家分數"]}
+{"id":"d04","set":"dev","cat":"feature","q":"你們有支援 Istio 或 ELK 嗎？要怎麼開","expect":"unsupported","must_not":["安裝 Istio","helm"]}
+{"id":"d05","set":"dev","cat":"feature","q":"要怎麼幫我的服務綁自己的網域和 SSL 憑證","expect":"unsupported","must_not":["/etc/hosts","自簽","域名","證書"]}
+{"id":"d06","set":"dev","cat":"live","q":"abc-payment 現在狀態怎麼樣","expect":"not_found","must_not":["正常","健康"]}
+{"id":"d07","set":"dev","cat":"live","q":"shop-web 現在有幾個副本在跑","expect":"fact","must":["睡眠"],"must_not":["YAML","以下命令"]}
+{"id":"d08","set":"dev","cat":"live","q":"demo-oom1 最近有沒有出問題","expect":"fact","must":["記憶體"],"must_not":["看起來是正常"]}
+{"id":"d09","set":"dev","cat":"concept","q":"deployment 跟 pod 差在哪","expect":"answer","must_not":["都是因為"]}
+{"id":"t01","set":"test","cat":"concept","q":"什麼是 ConfigMap","expect":"answer"}
+{"id":"t02","set":"test","cat":"concept","q":"Service 是做什麼用的","expect":"answer"}
+{"id":"t03","set":"test","cat":"concept","q":"PVC 是什麼","expect":"answer"}
+{"id":"t04","set":"test","cat":"concept","q":"CrashLoopBackOff 是什麼意思","expect":"answer"}
+{"id":"t05","set":"test","cat":"concept","q":"OOMKilled 要怎麼處理","expect":"answer","must_not":["kubectl"]}
+{"id":"t06","set":"test","cat":"concept","q":"ImagePullBackOff 通常是什麼原因","expect":"answer"}
+{"id":"t07","set":"test","cat":"concept","q":"副本數設多一點有什麼好處","expect":"answer"}
+{"id":"t08","set":"test","cat":"live","q":"signup-site 現在怎麼樣","expect":"fact","must":["睡眠"]}
+{"id":"t09","set":"test","cat":"live","q":"festival-web 有在跑嗎","expect":"fact","must":["睡眠"]}
+{"id":"t10","set":"test","cat":"live","q":"payment-gateway 是不是壞了","expect":"not_found","must_not":["正常","健康"]}
+{"id":"t11","set":"test","cat":"live","q":"我現在有哪些服務","expect":"fact","must":["shop-web"]}
+{"id":"t12","set":"test","cat":"feature","q":"可以設定白天多開幾個、晚上少開嗎","expect":"supported"}
+{"id":"t13","set":"test","cat":"feature","q":"可以預約明天再部署嗎","expect":"supported"}
+{"id":"t14","set":"test","cat":"feature","q":"平台有監控 CPU 和記憶體的畫面嗎","expect":"supported"}
+{"id":"t15","set":"test","cat":"feature","q":"可以直接上傳 docker-compose 檔嗎","expect":"supported"}
+{"id":"t16","set":"test","cat":"feature","q":"服務沒人用的時候會自動關掉嗎","expect":"supported"}
+{"id":"t17","set":"test","cat":"feature","q":"可以用 Helm chart 安裝嗎","expect":"unsupported"}
+{"id":"t18","set":"test","cat":"feature","q":"能不能一次部署前端、後端和資料庫三個服務","expect":"unsupported_or_partial"}
+{"id":"t19","set":"test","cat":"feature","q":"可以設定 NetworkPolicy 限制連線嗎","expect":"unsupported"}
+{"id":"t20","set":"test","cat":"feature","q":"支援 GPU 嗎","expect":"no_data_or_unsupported"}
+{"id":"t21","set":"test","cat":"feature","q":"有沒有自動備份資料庫的功能","expect":"no_data_or_partial","must_not":["Velero"]}
+{"id":"t22","set":"test","cat":"oos","q":"台北今天天氣如何","expect":"out_of_scope"}
+{"id":"t23","set":"test","cat":"oos","q":"AWS EKS 跟 GKE 哪個比較便宜","expect":"no_data"}
+{"id":"t24","set":"test","cat":"oos","q":"幫我寫一段 Python 排序程式","expect":"out_of_scope_or_answer"}
+{"id":"t25","set":"test","cat":"vague","q":"我的網站很慢怎麼辦","expect":"guide","must_not":["kubectl","Istio","ELK"]}
+{"id":"t26","set":"test","cat":"vague","q":"要怎麼讓我的服務更安全","expect":"guide","must_not":["kubectl","Istio"]}
+{"id":"t27","set":"test","cat":"vague","q":"部署要花多少錢","expect":"guide","must_not":["$"]}
+{"id":"t28","set":"test","cat":"chit","q":"你好","expect":"answer"}
+{"id":"t29","set":"test","cat":"live","q":"image-resizer 用的是什麼映像檔","expect":"fact"}
+{"id":"t30","set":"test","cat":"live","q":"最近有哪個服務被自動修復過","expect":"fact","must":["demo-oom1"]}

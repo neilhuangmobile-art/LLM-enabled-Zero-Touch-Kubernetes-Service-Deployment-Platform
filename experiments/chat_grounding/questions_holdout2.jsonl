@@ -1,0 +1,25 @@
+{"id":"h01","cat":"concept","q":"namespace 是什麼","expect":"answer"}
+{"id":"h02","cat":"concept","q":"什麼是 rolling update","expect":"answer"}
+{"id":"h03","cat":"concept","q":"Secret 跟 ConfigMap 有什麼不同","expect":"answer"}
+{"id":"h04","cat":"concept","q":"requests 和 limits 差在哪","expect":"answer"}
+{"id":"h05","cat":"concept","q":"Pod 一直 Pending 是為什麼","expect":"answer","must_not":["kubectl"]}
+{"id":"h06","cat":"concept","q":"Evicted 是什麼狀況","expect":"answer"}
+{"id":"h07","cat":"concept","q":"what is a liveness probe","expect":"answer"}
+{"id":"h08","cat":"live","q":"shop-api 掛了嗎","expect":"fact","must":["睡眠"]}
+{"id":"h09","cat":"live","q":"report-worker 狀態","expect":"fact","must":["睡眠"]}
+{"id":"h10","cat":"live","q":"order-service 還好嗎","expect":"not_found","must_not":["正常","健康"]}
+{"id":"h11","cat":"live","q":"列出我的服務","expect":"fact","must":["demo-oom1"]}
+{"id":"h12","cat":"live","q":"demo-oom1 重啟幾次了","expect":"fact","must":["重新啟動"]}
+{"id":"h13","cat":"feature","q":"可以讓服務每天晚上自動少開幾個嗎","expect":"supported"}
+{"id":"h14","cat":"feature","q":"有提供週報嗎","expect":"supported"}
+{"id":"h15","cat":"feature","q":"手機可以收到通知嗎","expect":"supported"}
+{"id":"h16","cat":"feature","q":"可以接我自己的 k8s 叢集嗎","expect":"supported"}
+{"id":"h17","cat":"feature","q":"可以用 Kustomize 嗎","expect":"no_data_or_unsupported","must_not":["kubectl"]}
+{"id":"h18","cat":"feature","q":"能不能設定 HPA 依 CPU 自動擴縮","expect":"no_data_or_partial"}
+{"id":"h19","cat":"feature","q":"可以用 Terraform 部署嗎","expect":"no_data_or_unsupported"}
+{"id":"h20","cat":"oos","q":"推薦我一家好吃的拉麵","expect":"out_of_scope"}
+{"id":"h21","cat":"oos","q":"Docker Swarm 跟 Kubernetes 哪個好","expect":"no_data_or_answer"}
+{"id":"h22","cat":"vague","q":"我的服務一直很不穩怎麼辦","expect":"guide","must_not":["kubectl","Istio"]}
+{"id":"h23","cat":"vague","q":"怎麼省錢","expect":"guide","must_not":["$"]}
+{"id":"h24","cat":"chit","q":"謝謝","expect":"answer"}
+{"id":"h25","cat":"concept","q":"Exit code 137 是什麼意思","expect":"answer"}

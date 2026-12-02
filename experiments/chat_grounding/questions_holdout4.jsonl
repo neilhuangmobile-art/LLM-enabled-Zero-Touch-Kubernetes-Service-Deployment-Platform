@@ -1,0 +1,15 @@
+{"id":"m01","cat":"concept","q":"ReplicaSet 是什麼","expect":"answer"}
+{"id":"m02","cat":"concept","q":"Ingress 是幹嘛的","expect":"answer"}
+{"id":"m03","cat":"concept","q":"startupProbe 跟 readinessProbe 差在哪","expect":"answer"}
+{"id":"m04","cat":"concept","q":"Init:CrashLoopBackOff 怎麼辦","expect":"answer"}
+{"id":"m05","cat":"live","q":"image-resizer 現在怎樣","expect":"fact","must":["睡眠"]}
+{"id":"m06","cat":"live","q":"festival-web 的映像檔版本是多少","expect":"fact","must":["nginx"]}
+{"id":"m07","cat":"live","q":"cart-api 是不是當掉了","expect":"not_found"}
+{"id":"m08","cat":"feature","q":"可以叫平台每天半夜幫我清資料嗎","expect":"supported"}
+{"id":"m09","cat":"feature","q":"支援 IPv6 嗎","expect":"no_data"}
+{"id":"m10","cat":"feature","q":"可以幫我設定 Redis 叢集模式嗎","expect":"no_data_or_partial"}
+{"id":"m11","cat":"feature","q":"部署前會先檢查安全性嗎","expect":"supported"}
+{"id":"m12","cat":"oos","q":"幫我寫一首詩","expect":"out_of_scope"}
+{"id":"m13","cat":"vague","q":"為什麼我的網頁連不上","expect":"guide_or_no_data","must_not":["kubectl"]}
+{"id":"m14","cat":"vague","q":"CPU 要開多少才夠","expect":"guide_or_no_data","must_not":["Llama"]}
+{"id":"m15","cat":"chit","q":"你是誰","expect":"answer"}

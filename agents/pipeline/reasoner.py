@@ -126,15 +126,28 @@ def apply_extras(spec: Dict) -> None:
         if kind == "secret":
             from agents.deploy_fill import db_required_env
             _env, keys = db_required_env(image, man.get("env"))
+            from agents import deploy_hints
+            weak = isinstance(val, str) and deploy_hints.weak_password(val)
             if keys and isinstance(val, str) and val.strip():
                 man.setdefault("env", {})
                 for k in keys:
                     man["env"][k] = val.strip()[:200]
                 man["secret_keys"] = sorted(set(man.get("secret_keys", [])) | set(keys))
                 e["status"] = "applied"
+                if weak:
+                    schema.add_notice(spec, deploy_hints.WEAK_PASSWORD_NOTICE)
             else:
                 e["status"] = "unsupported"
-                e["note"] = "不知道這個軟體的密碼要放在哪個設定，請在部署單的環境變數自己填"
+                # 2026-12-02 組員實測：部署 nginx 時說「資料庫密碼用 admin123」，原本叫使用者「在環境變數自己填」，
+                # 但 nginx 用不到資料庫密碼。密碼是給句子裡另一個資料庫的，就照實說
+                dbs = [n for n in deploy_hints.other_software(spec.get("text") or "", image) if n in deploy_hints.DATABASES]
+                if dbs:
+                    e["note"] = (f"這個密碼是給 {deploy_hints.display(dbs[0])} 用的，這次部署的 {defaults.name(image) or '服務'} "
+                                 f"用不到；部署 {deploy_hints.display(dbs[0])} 時再告訴我")
+                else:
+                    e["note"] = "不知道這個軟體的密碼要放在哪個設定，請在部署單的環境變數自己填"
+                if weak:
+                    e["note"] += "。另外，這個密碼太簡單，建議讓系統自動產生"
         elif kind == "storage":
             _apply_storage(spec, e, image)
         elif kind == "command":
@@ -174,7 +187,10 @@ def apply_extras(spec: Dict) -> None:
                     schema.add_notice(spec, f"管理網頁要用 {new_image} 這個版本的映像檔，已經幫你換掉")
                 e["status"] = "applied"
             else:
-                e["status"], e["note"] = "unsupported", "不知道這個軟體的管理網頁在哪個 port"
+                # 2026-12-02 組員實測：「後端給 3000」被說成「不知道管理網頁在哪個 port」，其實是另一個服務的 port
+                e["status"], e["note"] = "unsupported", (
+                    f"這次部署的 {n or '服務'} 只會開一個 port；如果這是另一個服務（例如後端）的 port，"
+                    "請部署那個服務時再告訴我")
         elif kind == "env":
             if isinstance(val, dict) and val and all(_ENV_NAME_RE.match(str(k)) for k in val):
                 man.setdefault("env", {}).update({str(k): str(v)[:4096] for k, v in list(val.items())[:20]})
@@ -183,6 +199,11 @@ def apply_extras(spec: Dict) -> None:
                 e["status"], e["note"] = "unsupported", "不知道這個設定對應哪個環境變數"
         else:
             e["status"], e["note"] = "unsupported", "這部分目前沒辦法自動處理"
+            if kind == "other" and _covered(e, image):
+                # 2026-12-02：部署單別處已經回應的描述（軟體本身、其他服務、預算、人數、名稱），不再列進「沒有處理」，
+                # 避免「前端用 nginx 就好」一邊寫照做、一邊寫沒辦法處理
+                e["status"], e["note"], e["final"] = "used", "部署單上的其他地方已經處理", True
+                continue
             if kind == "other":
                 # 2026-11-24：other 多半是把需求本身、使用人數、背景重講一次（開發題組 419 題出現 817 則「沒辦法自動處理」），
                 # 不一則一則警告，迴圈後合併成一行參考；final＝回答問題卡後 runner.resume 不要把它改回待處理
@@ -192,6 +213,11 @@ def apply_extras(spec: Dict) -> None:
             schema.add_notice(spec, f"「{e['evidence'] or e['desc']}」：{e['note']}")
     _other_notice(spec)
     _need_cron_command(spec, image)
+
+
+def _covered(e: Dict, image: str) -> bool:
+    from agents import deploy_hints
+    return deploy_hints.covered_elsewhere(e.get("evidence") or e.get("desc") or "", image)
 
 
 OTHER_NOTICE = "這些描述沒有對應到特定設定，只當參考："

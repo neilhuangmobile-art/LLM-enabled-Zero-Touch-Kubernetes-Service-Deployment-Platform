@@ -1,0 +1,631 @@
+{
+ "f:deploy_chat": [
+  "怎麼來部署",
+  "服務要怎麼部署啊",
+  "我要怎麼把程式丟上去",
+  "怎麼才會上線",
+  "我該怎麼放上去",
+  "我該怎麼把程式上線"
+ ],
+ "f:import": [
+  "可以傳 docker-compose 那種的嗎",
+  "有把設定檔上傳的功能嗎",
+  "我可以寄進來 docker-compose 那種的嗎",
+  "上傳設定檔可以嗎",
+  "可以寄進來 docker-compose 那種的嗎",
+  "我想寄進來 docker-compose 那種的可以嗎"
+ ],
+ "f:manage": [
+  "怎麼調整那個數啊",
+  "可以退回以前的版本嗎",
+  "怎麼把那服務刪掉",
+  "怎麼更新那個檔案",
+  "我可以退回一個版本嗎",
+  "那檔案要不要更新一下"
+ ],
+ "f:cron": [
+  "可以天天自己動動程式",
+  "可以設定時間執行",
+  "可以每天半夜幫我清理資料",
+  "可以每小時動一次程式",
+  "可以設定每天半夜幫我清資料",
+  "可以設定時間動一次"
+ ],
+ "f:healer": [
+  "服務壞掉會自己修嗎",
+  "掛掉平台會處理嗎",
+  "服務掛掉要自己修嗎",
+  "壞掉自動修復嗎",
+  "平台壞掉會自己修嗎"
+ ],
+ "f:time_scale": [
+  "白天開太多晚上開少可以嗎",
+  "晚上開太多白天開太少可以嗎",
+  "白天開太多晚上開太少可以嗎",
+  "設定時段調整副本數可以嗎",
+  "白天開太多晚上開少可以嗎",
+  "晚上開太多白天開少可以嗎"
+ ],
+ "f:sleep": [
+  "服務沒人用就會關掉嗎",
+  "休眠到底怎麼會",
+  "我不想讓服務自己睡覺可以嗎",
+  "為什麼服務會自己睡覺"
+ ],
+ "f:schedule": [
+  "可以預約明天再部署嗎",
+  "可以指定時間來部署",
+  "可以排程明天再部署",
+  "行事曆是做什麼的",
+  "我好忙可以預約嗎",
+  "明天可以預約部署嗎"
+ ],
+ "f:monitor": [
+  "有沒有監控畫面啊",
+  "我想知道 CPU 和記憶體用幾多",
+  "可以看資源用量嗎",
+  "有沒有 Grafana 啊"
+ ],
+ "f:report": [
+  "有沒有週報",
+  "要不要給我週報",
+  "有沒有月報",
+  "要不要自動寄報告给我"
+ ],
+ "f:mobile": [
+  "手機可以用嗎 有問題",
+  "手機可以收到通知嗎",
+  "手機可以收到訊息嗎",
+  "有沒有手機版",
+  "手機有沒有通知",
+  "手機有沒有訊息"
+ ],
+ "f:cost": [
+  "要付錢給他嗎",
+  "要用多少錢來裝置",
+  "知道要花幾錢",
+  "裝置要付幾錢"
+ ],
+ "f:isolation": [
+  "別人看得到我的服務嗎",
+  "其他人可以改我的東西嗎",
+  "那帳號之間有隔離嗎",
+  "帳號有隔離嗎",
+  "那帳號會隔離嗎"
+ ],
+ "f:own_cluster": [
+  "可以接我自己的 Kubernetes 嗎",
+  "我的叢集可以嗎",
+  "我自己的 Kubernetes 叢集可以接嗎",
+  "接我的 Kubernetes 嗎",
+  "可以接我的 Kubernetes 嗎",
+  "我的 Kubernetes 叢集可以接嗎"
+ ],
+ "f:storage": [
+  "資料會不會被刪除啊",
+  "網站重開資料會不會沒了",
+  "重新啟動資料會不會就消失了",
+  "資料要怎麼保存才不會掉",
+  "資料庫要怎麼設置才能不掉資料",
+  "重開網站資料會不會沒了"
+ ],
+ "f:security_check": [
+  "部署前會檢查安全嗎",
+  "要如何確保服務的安全性",
+  "服務安全嗎",
+  "我的密碼會被看到嗎",
+  "安全密碼會被看到嗎",
+  "服務安全檢查嗎"
+ ],
+ "f:one_service": [
+  "可以一次裝設前端後端資料庫嗎",
+  "一次可以裝設幾個服務嗎",
+  "可以一起裝設多個服務嗎",
+  "一次可以裝設好幾個伺服器嗎",
+  "一次可以裝設多個東西嗎",
+  "一次可以裝設幾個東西嗎"
+ ],
+ "f:no_domain": [
+  "可以綁網域嗎",
+  "設定 SSL 憑證可以嗎",
+  "可以用我的網址嗎",
+  "可以設定那種 SSL 憑證",
+  "可以設定 Ingress 不",
+  "網域可以設定嗎"
+ ],
+ "f:no_mesh": [
+  "有支援 Istio 沒有啊",
+  "有人知道 Istio 是甚麼嗎",
+  "有沒有支援 Istio 的",
+  "有沒有人知道 Istio 是甚麼",
+  "有沒有 Istio 的支援"
+ ],
+ "f:no_elk": [
+  "有 ELK 嗎 有沒有 ELK 嗎 有 ELK 用嗎",
+  "可以裝 Kibana 嗎 Kibana 裝得嗎 Kibana 裝得有沒有",
+  "有集中式 log 嗎 集中式日誌有沒有 集中式日誌裝得嗎"
+ ],
+ "f:no_ext_storage": [
+  "可以掛 NFS 嗎",
+  "好像能掛 NFS 嗎",
+  "我可以用 NFS 來掛載嗎",
+  "可以用 NFS 挂嗎",
+  "掛 NFS 可以嗎",
+  "可以用 NFS 補完我的系統嗎"
+ ],
+ "f:no_helm": [],
+ "f:no_rbac_netpol": [
+  "可以設定網路政策嗎",
+  "可以自己設定 RBAC 吗",
+  "我可以限定不同服務之間的連線嗎",
+  "網路政策可以設定嗎",
+  "RBAC 也可以自己設定嗎",
+  "可以限制服務之間的連線嗎"
+ ],
+ "f:no_backup": [
+  "有沒有自動備份啊",
+  "有沒有自動備份",
+  "有沒有自動備資料的",
+  "資料庫會自動備份嗎",
+  "有沒有自動的備份",
+  "資料庫有備份功能嗎"
+ ],
+ "g:pod": [
+  "Pod到底有什麼用",
+  "Pod是幹嘛的啊",
+  "Pod到底幹嘛",
+  "Pod是幹啥的",
+  "Pod是什麼東西",
+  "Pod到底有啥作用"
+ ],
+ "g:deployment": [
+  "什麼時候用得deployment",
+  "deployment是幹嘛的",
+  "部署是幹嘛的"
+ ],
+ "g:replicaset": [
+  "ReplicaSet是什麼呀",
+  "不知道ReplicaSet是啥意思",
+  "ReplicaSet是什麼功能的",
+  "不知道這個ReplicaSet是幹嘛的",
+  "ReplicaSet到底幹嘛的",
+  "ReplicaSet是什麼用途的"
+ ],
+ "g:replicas": [
+  "副本數是什麼啊",
+  "副本數是幹嘛的",
+  "什麼叫做副本數",
+  "副本數是來搞嘛",
+  "數副本是什麼"
+ ],
+ "g:service": [
+  "Service是什麼啊",
+  "那Service到底幹嘛的",
+  "Service到底是啥",
+  "Service是幹嘛的啊",
+  "那Service到底是幹嘛的",
+  "Service是幹嘛用的"
+ ],
+ "g:namespace": [
+  "namespace是什麼啊",
+  "namespace是哪",
+  "namespace幹嘛的",
+  "namespace是幹嘛",
+  "這(namespace)是幹嘛的",
+  "namespace是哪裡用到"
+ ],
+ "g:image": [
+  "image是什麼啊",
+  "這image是幹嘛的",
+  "你知道image是什麼嗎",
+  "image到底有什麼用",
+  "這個image是什麼意思",
+  "image是哪來的"
+ ],
+ "g:container": [
+  "container到底有乜",
+  "啥是container",
+  "container是幹什麼的",
+  "container是做什麼的",
+  "container到底在哪裡",
+  "container是幹嘛的嘛"
+ ],
+ "g:node": [
+  "node是幹啥的啊",
+  "node是幹嘛的",
+  "node是干嘛的",
+  "node是什麼用途",
+  "node是用來幹嘛的",
+  "node是哪來的"
+ ],
+ "g:resources": [
+  "requests是什麼啊",
+  "requests是哪種東西",
+  "requests是用來幹嘛的",
+  "requests是哪來的",
+  "requests是甚麼意思",
+  "requests是怎麼用的"
+ ],
+ "g:configmap": [
+  "ConfigMap是幹嘛的啊",
+  "ConfigMap是什麼用的",
+  "ConfigMap是哪來的",
+  "ConfigMap是什麼的",
+  "ConfigMap是用來幹嘛的",
+  "ConfigMap是哪個設定文件"
+ ],
+ "g:secret": [
+  "Secret是什麼啊",
+  "secret到底是啥",
+  "secret是什麼意思",
+  "這個secret是幹嘛的",
+  "secret是哪來的",
+  "secret到底用在哪裏"
+ ],
+ "g:pvc": [
+  "PVC是什麼啊",
+  "PVC是幹嘛的啊",
+  "PVC是哪來的",
+  "PVC是幹什麼的",
+  "PVC是哪個",
+  "PVC是哪的"
+ ],
+ "g:storageclass": [
+  "StorageClass到底有什麼用途",
+  "StorageClass到底幹嘛的",
+  "StorageClass是來幹嘛的",
+  "StorageClass到底是什麼",
+  "StorageClass是為了什麼",
+  "StorageClass到底要幹嘛"
+ ],
+ "g:ingress": [
+  "Ingress是什麼啊",
+  "Ingress是幹嘛的啊",
+  "Ingress是啥意思",
+  "Ingress是什麼功能",
+  "Ingress是幹嘛用的",
+  "Ingress是什麼用途"
+ ],
+ "g:rolling": [
+  "rolling update是什麼意思",
+  "啥是滾動更新",
+  "滾動更新是幹嘛的",
+  "滾動更新是什麼",
+  "滾動更新是什麼作用",
+  "滾動更新是哪來的"
+ ],
+ "g:rollback": [
+  "rollback是幹嘛的啊",
+  "rollback到底有什麼用",
+  "rollback用來幹嘛的",
+  "rollback是幹嘛的",
+  "到底rollback是什麼",
+  "rollback幹嘛的"
+ ],
+ "g:probe": [
+  "probe到底有什麼用",
+  "是不是probe就是測試用的",
+  "probe到底是幹嘛的啊",
+  "probe到底在幹嘛",
+  "什麼是這個probe的",
+  "probe到底有沒有用"
+ ],
+ "g:hpa": [
+  "HPA到底有什麼用",
+  "HPA到底幹嘛的",
+  "HPA是干嘛的",
+  "HPA是哪來的",
+  "HPA是為了什麼",
+  "HPA是為了幹嘛"
+ ],
+ "g:job": [
+  "Job是什麼啊",
+  "你知道Job是什麼嗎",
+  "Job到底是幹嘛的",
+  "Job是幹啥的",
+  "Job到底是哪個啊",
+  "Job是為了什麼"
+ ],
+ "g:statefulset": [
+  "StatefulSet是什麼啊",
+  "StatefulSet是來幹嘛的",
+  "StatefulSet是甚麼",
+  "StatefulSet是幹嘛",
+  "StatefulSet是什麼好",
+  "StatefulSet是用來幹嘛"
+ ],
+ "g:daemonset": [
+  "DaemonSet是什麼鬼",
+  "DaemonSet是幹嘛的啊",
+  "DaemonSet到底有什麼用",
+  "這個DaemonSet是幹嘛的",
+  "DaemonSet是用來幹嘛的",
+  "DaemonSet到底幹嘛的"
+ ],
+ "g:label": [
+  "label是什麼啊",
+  "這個label到底是什麼",
+  "label到底是什麼意思",
+  "這個東西叫label對吧",
+  "label到底是幹嘛的",
+  "label是幹嘛的啊"
+ ],
+ "g:yaml": [
+  "YAML是甚麼",
+  "YAML是幹嘛用的",
+  "YAML是幹嘛的",
+  "YAML是什麼東西",
+  "YAML是甚麼玩意",
+  "YAML是幹嘛的玩意"
+ ],
+ "g:kubectl": [
+  "kubectl是幹啥的",
+  "不知道kubectl是什麼",
+  "kubectl是來幹嘛的",
+  "kubectl是個什麼程式",
+  "kubectl是哪來的",
+  "kubectl是什麼意思"
+ ],
+ "g:deployment+pod": [
+  "deployment跟pod差在哪啊",
+  "pod和deployment有什麼分別",
+  "pod跟deployment一樣嗎",
+  "deployment跟pod有什麼分別",
+  "pod跟deployment差別在哪",
+  "deployment跟pod一樣不"
+ ],
+ "g:image+container": [
+  "image跟container有啥分別",
+  "container和image差在哪",
+  "container和image有什麼分別",
+  "image跟container差異",
+  "container跟image差別在哪",
+  "image和container有什麼不同地方"
+ ],
+ "g:secret+configmap": [],
+ "g:job+job": [
+  "Job跟CronJob差在哪",
+  "Job跟CronJob有什麼分別",
+  "CronJob跟Job差異在哪",
+  "CronJob跟Job一樣嗎",
+  "Job跟CronJob有分別嗎",
+  "Job跟CronJob有什麼分別的"
+ ],
+ "g:daemonset+deployment": [],
+ "g:statefulset+deployment": [
+  "StatefulSet跟Deployment差在哪",
+  "StatefulSet跟Deployment有什麼分別",
+  "StatefulSet跟Deployment一樣嗎",
+  "StatefulSet跟Deployment有什麼不同",
+  "StatefulSet跟Deployment有什麼差異",
+  "StatefulSet跟Deployment有沒有分別"
+ ],
+ "g:service+ingress": [
+  "service跟Ingress差在哪",
+  "service和Ingress一樣嗎",
+  "service跟Ingress有什麼分別",
+  "service跟Ingress差異",
+  "service和Ingress有什麼分別",
+  "serviceIngress有什麼分別"
+ ],
+ "g:service+pod": [
+  "service跟pod有什麼分別",
+  "pod和service到底差異在哪",
+  "service跟pod是不是一樣",
+  "pod和service有什麼分別",
+  "service跟pod有什麼不同",
+  "pod和service差別在哪"
+ ],
+ "g:pvc+pvc": [
+  "差在哪啊 PV跟PVC有什麼不同啊",
+  "PVC跟PV差別在哪",
+  "PVC跟PV一樣嗎",
+  "PVC跟PV有什麼分別",
+  "PVC跟PV有什麼分別啊",
+  "PVC跟PV差別在哪"
+ ],
+ "g:resources+resources": [
+  "requests跟limits差在哪啊",
+  "requests跟limits會不會一樣",
+  "limits跟requests有什麼不同",
+  "requests跟limits一樣嗎",
+  "requests跟limits差別在哪",
+  "requests跟limits差異如何"
+ ],
+ "g:probe+probe": [
+  "readinessProbe跟startupProbe有什麼分別",
+  "readinessProbe跟startupProbe有什麼分別",
+  "readinessProbe跟startupProbe一樣嗎",
+  "readinessProbe跟startupProbe有什麼分別",
+  "readinessProbe跟startupProbe差異",
+  "readinessProbe跟startupProbe有什麼分別"
+ ],
+ "t:T01": [
+  "CrashLoopBackOff是什貨",
+  "CrashLoopBackOff這問題怎辦",
+  "為什麼CrashLoopBackOff",
+  "CrashLoopBackOff要怎麼處理",
+  "CrashLoopBackOff這樣怎麼辦",
+  "CrashLoopBackOff到底怎麼樣"
+ ],
+ "t:T02": [
+  "OOMKilled是什麼意思",
+  "那OOMKilled是什麼呀",
+  "為什麼OOMKilled",
+  "怎麼會這樣會OOMKilled",
+  "OOMKilled是哪來的",
+  "處理OOMKilled要怎麼做"
+ ],
+ "t:T03": [
+  "ImagePullBackOff是什麼意思",
+  "這個ImagePullBackOff到底代表什麼",
+  "ImagePullBackOff好 confusing啊",
+  "ImagePullBackOff搞不懂",
+  "為什麼ImagePullBackOff會發生",
+  "ImagePullBackOff怎麼解決"
+ ],
+ "t:T04": [],
+ "t:T05": [
+  "readiness probe 失敗代表什麼",
+  "我的裝置 readiness probe 失敗了",
+  "Readiness probe 失敗了怎麼辦",
+  "這是什麼意思 readiness probe 失敗",
+  "什麼時候會 readiness probe 失敗",
+  "我的裝置 readiness probe 失敗了要怎麼處理"
+ ],
+ "t:T06": [
+  "Liveness probe失敗是什麼意思",
+  "Liveness probe失敗怎麼辦",
+  "為什麼Liveness probe會失敗",
+  "Liveness probe失敗要怎麼處理",
+  "Liveness probe失敗怎麼解決",
+  "Liveness probe失敗要怎麼解決"
+ ],
+ "t:T07": [
+  "service 連不上是什麼問題",
+  "service 連不上要怎麼解決",
+  "service 連不上是怎麼一回事",
+  "service 連不上怎麼搞到",
+  "service 連不上是怎麼回事",
+  "service 連不上要怎麼搞"
+ ],
+ "t:T08": [
+  "CreateContainerConfigError到底在說啥",
+  "CreateContainerConfigError是啥問題",
+  "CreateContainerConfigError發生了嗎",
+  "CreateContainerConfigError要怎麼解",
+  "CreateContainerConfigError怎麼回事",
+  "CreateContainerConfigError是什麼意思"
+ ],
+ "t:T09": [
+  "資料重啟後資料都跑掉啦",
+  "資料重啟後資料都消失",
+  "資料重啟後資料都亂了",
+  "資料重啟後資料都沒有",
+  "資料重啟後資料都消失沒有",
+  "資料重啟後資料都沒了"
+ ],
+ "t:T10": [
+  "CronJob 不在動是啥意思",
+  "CronJob 不動怎麼辦",
+  "CronJob 怎麼會不執行",
+  "CronJob 沒有動要怎麼辦",
+  "CronJob 沒有動要怎麼解決",
+  "CronJob 不動要怎麼解決"
+ ],
+ "t:T11": [
+  "資料庫連不上是什麼問題",
+  "我資料庫連不上要怎辦",
+  "資料庫連不上是怎麼回事",
+  "資料庫連不上要怎麼解決",
+  "資料庫連不上是為什麼",
+  "為什麼資料庫連不上"
+ ],
+ "t:T12": [
+  "Evicted是什麼意思啊",
+  "Evicted怎麼解決啊",
+  "為什麼會被Evicted啊",
+  "Evicted該怎麼辦啊",
+  "Evicted是怎麼一回事",
+  "Evicted要怎麼處理啊"
+ ],
+ "t:T13": [
+  "Forbidden是什麼意思啊",
+  "我點到Forbidden了怎麼辦",
+  "為什麼網站會Forbidden",
+  "這Forbidden要怎麼處理",
+  "網站 Forbidden怎麼解決",
+  "Forbidden這個問題要怎麼解決"
+ ],
+ "t:T14": [
+  "ContainerCreating是什麼意思啊",
+  "ContainerCreating是不是代表裝置正在換新",
+  "為什麼我的ContainerCreating",
+  "怎麼辦 ContainerCreating",
+  "這個ContainerCreating是什麼問題",
+  "我要怎麼處理ContainerCreating"
+ ],
+ "t:T15": [],
+ "t:T16": [
+  "exit code 1是什麼",
+  "的exit code是什麼",
+  "為什麼exit code 1",
+  "這個exit code 1代表什麼",
+  "的exit code是哪一個",
+  "這個exit code 1代表有問題"
+ ],
+ "t:T17": [
+  "exec 裝機格式錯誤是什麼意思",
+  "exec 裝機格式錯誤怎麼處理",
+  "exec 裝機格式錯誤為什麼",
+  "exec 裝機格式錯誤要怎麼做",
+  "exec 裝機格式錯誤是啥",
+  "exec 裝機格式錯誤要怎麼解決"
+ ],
+ "t:T18": [
+  "連線被拒是什麼意思",
+  "連線被拒好煩人啊",
+  "連線被拒我該怎麼辦",
+  "連線被拒有點麻煩",
+  "連線被拒好難受",
+  "連線被拒要怎麼辦"
+ ],
+ "t:T19": [
+  "Permission deny要怎麼解決"
+ ],
+ "t:T20": [
+  "HPA 明顯是未知的"
+ ],
+ "t:T21": [
+  "背後的限額超了",
+  "背後的限額為什麼超了",
+  "為什麼BackoffLimitExceeded",
+  "這個BackoffLimitExceeded要怎麼辦",
+  "BackoffLimitExceeded代表什麼意思",
+  "BackoffLimitExceeded到底怎麼回事"
+ ],
+ "t:T22": [],
+ "n:start": [
+  "我剛註冊第一步要幹嘛",
+  "新手剛開始應該做哪一步",
+  "剛進來要幹嘛",
+  "我是新手第一步該怎麼做",
+  "我剛進來不知道要幹嘛",
+  "這個平台要怎麼開始使用"
+ ],
+ "n:zero": [
+  "好像服務清零了"
+ ],
+ "n:logs": [
+  "怎麼知道我的程式壞在哪",
+  "我的程式有問題要怎麼看",
+  "我該怎麼查我的程式有沒有出錯",
+  "程式出問題了我該怎麼看",
+  "怎麼知道我的程式是不是壞了",
+  "怎麼查我是不是程式出錯了"
+ ],
+ "n:down": [
+  "網站打不開是什麼問題啊",
+  "我打開網站就打不進去",
+  "打開網站好幾分鐘都沒反應",
+  "打開網站一直開不了"
+ ],
+ "n:slow": [
+  "我的網站好卡卡的",
+  "我的網站速度好慢啊"
+ ],
+ "n:sizing": [
+  "記憶體要給多大的",
+  "要不要開那麼多 cpu",
+  "開幾個副本才夠",
+  "規格設定要怎麼做",
+  "記憶體要多少才好",
+  "要開幾個副本才夠用"
+ ],
+ "n:connect": [
+  "部署完了要去哪裡看網站啊",
+  "怎麼連到我的服務啊",
+  "網址在哪裡啊",
+  "部署好了要怎麼打開"
+ ]
+}

@@ -1362,6 +1362,26 @@ def k8s_describe_deployment(name, namespace=None):
             conds.append({"type": c.type, "status": c.status,
                           "reason": c.reason or "", "message": (c.message or "")[:160]})
     healthy = ready == spec_replicas and spec_replicas > 0
+    # 2026-12-02：休眠中的服務副本數是 0，原本被說成「只有 0/0 ready」「可能全部啟動失敗」，新手以為壞掉了
+    ann = d.metadata.annotations or {}
+    sleeping = spec_replicas == 0 and bool(ann.get("zerotouch.k8s/sleep-replicas"))
+    wake_n = int(ann.get("zerotouch.k8s/sleep-replicas") or 0) if sleeping else 0
+    if healthy:
+        summary = f"{ready}/{spec_replicas} ready"
+        # 2026-12-02 回歸題 b18／d08：「demo-oom1 一直跳紅字是爆掉了嗎」顯示服務詳情只寫「健康 1/1」，
+        # 沒提到 Pod 重新啟動過 17 次（Pod 詳情才看得到）。服務詳情也附上重新啟動次數。
+        try:
+            restarts = sum(int(p.get("restarts") or 0) for p in (k8s_get_pods(name, namespace) or [])
+                           if (p.get("app") or d.metadata.name) == d.metadata.name)
+        except Exception:
+            restarts = 0
+        if restarts:
+            summary = (f"{ready}/{spec_replicas} 個副本就緒，但 Pod 從建立以來重新啟動過 {restarts} 次，"
+                       f"問「{d.metadata.name} 有沒有壞」可以看原因")
+    elif sleeping:
+        summary = f"睡眠中：很久沒人連線，先降到 0 個省資源，有人連線時會自動叫醒（醒來開 {wake_n or 1} 個）"
+    else:
+        summary = f"只有 {ready}/{spec_replicas} ready，{max(0, spec_replicas - available)} 個不可用"
     return {
         "name": d.metadata.name,
         "image": d.spec.template.spec.containers[0].image if d.spec.template.spec.containers else "",
@@ -1370,8 +1390,8 @@ def k8s_describe_deployment(name, namespace=None):
         "age": _fmt_k8s_time(d.metadata.creation_timestamp),
         "conditions": conds,
         "healthy": healthy,
-        "health_summary": (f"{ready}/{spec_replicas} ready" if healthy
-                           else f"只有 {ready}/{spec_replicas} ready，{max(0, spec_replicas - available)} 個不可用"),
+        "sleeping": sleeping, "sleep_replicas": wake_n,
+        "health_summary": summary,
     }
 
 
@@ -1914,6 +1934,9 @@ tbody tr:hover td{background:var(--signal-soft)}
 .msg-bubble{max-width:100%;font-size:15px;line-height:1.7;min-width:0}
 .msg.user .msg-bubble{max-width:78%;background:var(--signal-soft);border:1px solid var(--signal-line);padding:9px 15px;border-radius:12px 12px 3px 12px}
 .msg.ai .msg-bubble{color:var(--text)}
+/* 2026-12-02 使用者要求：助理的文字回答加回外框（10-09 前端改版時拿掉）。只框文字（.md），服務表格、部署單等模組本來就有自己的外框 */
+.msg.ai .msg-bubble > .md{display:inline-block;max-width:min(96ch,100%);background:var(--panel);border:1px solid var(--grid-2);padding:10px 16px;border-radius:12px 12px 12px 3px}
+.msg.ai .msg-bubble > .md + *{margin-top:10px}
 .msg.ai .msg-bubble.enter,.msg.enter .msg-bubble{animation:msgIn .28s ease-out}
 @keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .msg-bubble pre{background:var(--panel-2);border:1px solid var(--grid);border-radius:4px;padding:12px 14px;overflow-x:auto;font-family:var(--f-id);font-size:13px;margin:8px 0}
@@ -2854,7 +2877,7 @@ const I18N = {
     emptyTitle: 'How can I help with your cluster?',
     emptyDesc: 'Use natural language to deploy services, inspect workloads, troubleshoot failures, or ask Kubernetes questions.',
     cards: [
-      {title:'Deploy a service', example:'deploy 3 nginx:latest pods for web-frontend', send:'deploy 3 nginx:latest pods for web-frontend'},
+      {title:'Deploy a service', example:'deploy 3 nginx:1.27 pods for web-frontend', send:'deploy 3 nginx:1.27 pods for web-frontend'},
       {title:'Check cluster status', example:'list pods and show deployments', send:'list pods'},
       {title:'Learn Kubernetes', example:'Explain Deployment vs Service', send:'Explain Kubernetes Deployment vs Service'},
       {title:'Troubleshoot', example:'How do I debug CrashLoopBackOff?', send:'How do I debug CrashLoopBackOff?'},
@@ -4112,6 +4135,8 @@ function removeTyping(){ const el=document.getElementById('typing-indicator'); i
 //  Chat \u610f\u5716\u8fa8\u8b58\uff08\u898f\u5247\u5c64\uff0c\u524d\u7aef\uff1b\u6bd4\u5c0d\u4e0d\u5230\u624d\u6253 /api/intent\uff09
 // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
 const DESTRUCTIVE_KINDS = ['scale','update_image','rollback','delete','healer_fix','healer_auto_fix'];
+// 問句（後端 _QUESTION_FORM_RE 同一套）：問功能的句子不在前端直接當成指令
+const QUESTION_FORM_RE = /[？?]|嗎|是什麼|什麼是|怎麼|怎樣|如何|能不能|可不可以|會不會|要不要|是不是|多少錢|為什麼|有沒有|哪裡|去哪|哪個/;
 const READ_ACTIONS = ['list_pods','list_deployments','gitops_log','cluster_metrics','healer_scan',
                       'describe_pod','pod_health','describe_deployment','report'];
 
@@ -4128,7 +4153,7 @@ function matchClientRule(text){
   const t = cnQtyToDigits(text.trim());
   const rules = [
     // 分時擴縮與休眠（2026-10-11，後端 _INTENT_RULES 有同樣的規則）；放最前面，「白天調成 3 個」不能被擴縮規則搶走
-    ['as_wake', /^(?:請|幫我)?\s*(?:喚醒|叫醒|wake\s*(?:up)?)\s*([a-z0-9][a-z0-9-]*)/i, m=>({name:m[1]})],
+    ['as_wake', /^(?:請|幫我|可以|可不可以|能不能|能)?\s*(?:幫我)?\s*(?:喚醒|叫醒|wake\s*(?:up)?)\s*([a-z0-9][a-z0-9-]*)/i, m=>({name:m[1]})],
     ['as_wake', /(?:把\s*)?([a-z0-9][a-z0-9-]*)\s*(?:喚醒|叫醒)/i, m=>({name:m[1]})],
     ['as_exempt_on', /([a-z0-9][a-z0-9-]*)\s*(?:不要|不用|別|不准|不可以|不能|永遠不要?)\s*(?:讓它|讓他)?\s*(?:進入|自動)?\s*休眠/i, m=>({name:m[1]})],
     ['as_exempt_on', /(?:把\s*)?([a-z0-9][a-z0-9-]*)\s*(?:加入|加到|放進|放到)\s*例外/i, m=>({name:m[1]})],
@@ -4145,7 +4170,7 @@ function matchClientRule(text){
     ['as_show', /(?:分時|排程|休眠|例外)(?:擴縮)?\s*(?:的)?\s*(?:設定|狀態|清單|名單|列表|情況)|^(?:列出|查看|顯示|看看?).{0,6}(?:排程|休眠|例外)/i, null],
     ['as_schedule', /^(?!.*(?:部署|佈署|部屬|deploy|擴|縮|調|掛掉|掛了|壞|當機|當掉|錯誤|出錯)).*(?:白天|晚上|夜間|晚間|深夜|凌晨|上班時間|辦公時間|平日|工作日|週末|周末|假日|\d{1,2}\s*(?:點|[:：]\d{2})).{0,40}?\d{1,3}\s*(?:個|副本|pods?)/i, null],
     // 分析報告：句子裡有「報告／報表／週報／月報」而且不是在要求部署
-    ['report', /^(?!.*(?:\u90e8\u7f72|deploy|\u8d77\u4e00\u500b|\u958b\u4e00\u500b)).*(?:\u5206\u6790\u5831\u544a|\u5831\u544a|\u5831\u8868|\u9031\u5831|\u5468\u5831|\u6708\u5831|\breport\b)/i, () => ({q:text})],
+    ['report', /^(?!.*(?:\u90e8\u7f72|deploy|\u8d77\u4e00\u500b|\u958b\u4e00\u500b|暫停|停掉|停止|關掉|關閉|刪|擴|縮|重啟|叫醒|喚醒|寫|撰寫|作文|作業|心得|主題|\d+\s*字|傳|分享|檔案)).*(?:\u5206\u6790\u5831\u544a|\u5831\u544a|\u5831\u8868|\u9031\u5831|\u5468\u5831|\u6708\u5831|(?<![\w-])report(?![\w-]))/i, () => ({q:text})],
     ['list_pods', /^(list|show|\u67e5\u770b|\u986f\u793a|\u5217\u51fa)\s*(all\s*|\u6240\u6709|\u5168\u90e8)?\s*(pods?|\u5bb9\u5668)/i, null],
     ['list_deployments', /^(list|show|\u67e5\u770b|\u986f\u793a|\u5217\u51fa)\s*(all\s*|\u6240\u6709|\u5168\u90e8)?\s*(deploy(ment)?s?|\u90e8\u7f72)/i, null],
     ['gitops_log', /^(gitops|deploy history|git ?log)|\u90e8\u7f72(\u7d00\u9304|\u6b77\u53f2|\u8a18\u9304)/i, null],
@@ -4175,11 +4200,14 @@ function matchClientRule(text){
     if(!m) continue;
     // 「休眠模式是什麼？」這種問概念的句子交給問答，不要當成設定指令
     if((action.startsWith('as_') || action.startsWith('weekly_') || action.startsWith('personalize_')) && action !== 'as_wake' && /[？?]\s*$|是什麼|怎麼|如何|為什麼|嗎/.test(t)) continue;
+    // 2026-12-02：「可以把服務退回上一個版本嗎」這種問句不要在前端直接當成指令，交給後端（後端知道使用者有哪些服務）
+    if(['rollback','scale','update_image','delete'].includes(action) && QUESTION_FORM_RE.test(t) && !/幫我|請(?:幫|你)/.test(t)) continue;
     const args = extract ? extract(m) : {};
     if(extract && Object.values(args).some(v=>v===undefined||v===''||(typeof v==='number'&&isNaN(v)))) continue;
     return {action, args, source:'rule'};
   }
-  // deploy\uff1a\u6cbf\u7528\u539f\u672c\u7684\u8907\u5408\u5224\u65b7
+  // deploy\uff1a\u6cbf\u7528\u539f\u672c\u7684\u8907\u5408\u5224\u65b7\uff08\u554f\u53e5\u3001\u6c92\u8aaa\u300c\u5e6b\u6211\u300d\u7684\u4e0d\u7b97\uff0c\u4f8b\u5982\u300c\u90e8\u7f72\u8981\u82b1\u591a\u5c11\u9322\u300d\uff09
+  if(QUESTION_FORM_RE.test(t) && !/\u5e6b\u6211|\u8acb(?:\u5e6b|\u4f60)/.test(t)) return null;
   if(/^((?:deploy|start|launch|run)\b|spin\s+up|\u90e8\u7f72|\u4f48\u7f72|\u90e8\u5c6c|\u8d77\s)/i.test(t) ||
      ((/\u5e6b\u6211|\u8acb/i.test(t)) && /(deploy|\u90e8\u7f72|\u4f48\u7f72|\u90e8\u5c6c|pods?|pod|\u8d77)/i.test(t) &&
       (/\d+\s*(pods?|replicas?|\u500b|\u526f\u672c)/i.test(t) || /(nginx|redis|postgres|node|python|golang|image|\u6620\u50cf|\u93e1\u50cf)/i.test(t)))){
@@ -4492,21 +4520,48 @@ async function handleChat(text){
   // 一句話帶時間（「明天早上 9 點部署 2 個 nginx」）：讀出時間、把時間那段拿掉，剩下的照常判斷要做什麼
   let when = null, schedHint = false, body = text;
   // 2026-10-23 合併時補上：分時擴縮的句子（「shop-web 9 點到 18 點 3 個，其他時間 1 個」）也帶著時間，不能被當成一次性預約
-  const asHit = matchClientRule(text);
-  if(SCHED_TIME_HINT_RE.test(text) && !(asHit && /^(as_|weekly_)/.test(String(asHit.action || '')))){
+  // 2026-12-02：問句（沒說「幫我／請」）不在前端判斷成指令或預約，交給後端（後端先用答案卡判斷是不是單純的問題）
+  // 2026-12-02 盲測1：只有請求位置的「幫我」才算指令（「是會幫我多備份一份的意思嗎」是問句），後端 _REQUEST_RE 同一個規則
+  const qLike = QUESTION_FORM_RE.test(text) && !/(?:^|[\s，,。.!！?？]|可以|能不能|可不可以|能否|麻煩你?|你|再|先)幫我|請(?:幫|你)/.test(text);
+  // 問句只擋「會改變東西」的指令；查詢類（狀態、清單、報告）和叫醒照常（2026-12-02 第八輪：「可以叫醒 shop-web 嗎」被擋掉）
+  const safeQ = h => (h && (READ_ACTIONS.includes(h.action) || h.action === 'as_wake')) ? h : null;
+  const asHit = qLike ? null : matchClientRule(text);
+  // 2026-12-02 懶人情境部署開發題：「每天早上八點幫我跑我的爬蟲 程式在 myname/crawler:1.0」被當成重複預約擋下，
+  // 其實是要部署定時執行的工作（部署流程會讀出排程）。重複的時間＋看起來是要跑程式 → 不走預約，照一般部署處理
+  // （一次性的「明天 9 點部署 myname/app:1.0」仍然是預約）
+  const jobLike = /程式|腳本|爬蟲|備份程式|批次|job|cron|[\w.-]+\/[\w.-]+:[\w.-]+/i.test(text);
+  if(!qLike && SCHED_TIME_HINT_RE.test(text) && !(asHit && /^(as_|weekly_)/.test(String(asHit.action || '')))){
     try{
       const w = await fetch('/api/schedule/when', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})}).then(r => r.json());
-      if(w.recurring){
+      if(w.recurring && jobLike){ /* 定時執行的部署：交給下面的意圖判斷和部署流程 */ }
+      else if(w.recurring){
         removeTyping();
         appendMsg('assistant', `<div class="md"><p>「${escHtml(w.matched || '')}」這種重複排程目前不支援，預約只能排一次性的操作。</p><p>想依時段自動調整副本數，請使用分時擴縮功能；想排一次性的操作，可以說「明天早上 9 點把 web 擴到 3 個」。</p></div>`);
         return;
       }
-      if(w.found){ when = {ts:w.ts, display:w.display}; body = w.rest || text; }
+      if(w.recurring){ /* 上面已處理（定時執行的部署不設預約時間） */ }
+      else if(w.found){ when = {ts:w.ts, display:w.display}; body = w.rest || text; }
       else if(w.hint){ schedHint = true; body = text.replace(/預約|排程|排定|定時|到時候|屆時/g, '').trim() || text; }
     }catch(e){ /* 讀不出時間就當成一般句子處理 */ }
   }
 
-  let intent = matchClientRule(body);
+  // 2026-12-02 展示情境 B：「目前服務流量增加，請將 Pod 數量從 3 個增加到 10 個」沒有點名服務，被當成新的部署。
+  // 沒點名服務的擴縮，用同一個對話裡最近部署完成的服務（仍然先顯示確認畫面）；對話裡沒有就問要調哪一個
+  const ctxN = unnamedScaleTarget(body);
+  if(ctxN !== null && !qLike){
+    const svc = lastDeployedService();
+    if(svc){
+      setTyping('Preparing');
+      try{ await startDestructiveFlow('scale', {name: svc, replicas: ctxN}, (when || schedHint) ? {when, on:true} : null); }
+      catch(e){ appendMsg('assistant','處理的時候發生錯誤：'+e, null, 'text'); }
+      finally{ removeTyping(); }
+      return;
+    }
+    removeTyping();
+    appendMsg('assistant', `要把哪一個服務調成 ${ctxN} 個？請說服務名稱，例如「把 shop-web 調成 ${ctxN} 個」。`, null, 'text');
+    return;
+  }
+  let intent = qLike ? safeQ(matchClientRule(body)) : matchClientRule(body);
   if(!intent){
     try{
       const r = await fetch('/api/intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:body})});
@@ -4612,6 +4667,31 @@ function msgPlainText(c){
   return (div.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
+// 2026-12-02 展示情境 B：沒點名服務的擴縮句（「請將 Pod 數量從 3 個增加到 10 個」）→ 回傳目標數量，不是這種句子回 null
+function unnamedScaleTarget(text){
+  const t = String(text || '');
+  if(!/pod|副本/i.test(t)) return null;
+  if(/白天|晚上|半夜|平日|週末|周末|時段|每天|每週|每周|點到|預約|明天|排程/.test(t)) return null;   // 分時擴縮、預約照原本的流程
+  if(/(?<![A-Za-z0-9_-])[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+(?![A-Za-z0-9_-])/.test(t)) return null;   // 有點名服務：照原本的流程
+  const m = t.match(/(?:增加|擴充|擴|調整|調|改|加|提高|減少|縮|降|變)\S{0,3}?(?:到|成|為|至)\s*(\d{1,3})\s*(?:個|份|台)?/);
+  if(!m) return null;
+  const n = parseInt(m[1], 10);
+  return (n >= 0 && n <= 50) ? n : null;
+}
+// 同一個對話裡最近部署完成的服務名稱（部署單的狀態裡有 spec.app_name）
+function lastDeployedService(){
+  const msgs = (currentChat()?.messages || []).slice().reverse();
+  for(const m of msgs){
+    if(m.role !== 'assistant') continue;
+    const c = String(m.content || '');
+    if(!/data-flow-step="done"/.test(c)) continue;
+    const st = c.match(/data-flow-state="([^"]+)"/);
+    const s = st ? decState(st[1]) : null;
+    const name = s && s.spec && s.spec.app_name;
+    if(name) return String(name);
+  }
+  return null;
+}
 function renderMsgHTML(role, content, sources, fmt){
   if(role === 'user') return `<div class="msg user"><div class="msg-bubble">${escHtml(String(content == null ? '' : content))}</div></div>`;
   const body = (fmt !== 'text' && isHtmlContent(content)) ? content : mdToHtml(content);
@@ -4654,7 +4734,10 @@ async function runQA(text){
   setTyping('Thinking');
   try{
     const hist = (currentChat()?.messages || []).slice(-10).map(m => ({role: m.role === 'assistant' ? 'assistant' : 'user', content: msgPlainText(m.content)}));
-    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:text, history:hist, project_id:currentChat()?.projectId || undefined})});
+    const req = () => fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:text, history:hist, project_id:currentChat()?.projectId || undefined})});
+    let r = await req();
+    // 2026-12-02 介面回歸：經過 Tailscale 通道偶爾回 502（網路短暫不穩），畫面變成「連線失敗」。問答不會改變任何東西，重試一次
+    if([502, 503, 504].includes(r.status)){ await new Promise(ok => setTimeout(ok, 1500)); r = await req(); }
     const d = await r.json();
     removeTyping();
     appendMsg('assistant', d.reply || d.error || '沒有收到回覆，請再問一次。', d.sources, 'text');
@@ -5381,7 +5464,7 @@ function depDetailHTML(dep, pods, opts){
        <div class="actions">${flowBtn('rollback', {name:dep.name}, '回滾到上一版')}${flowBtn('delete', {name:dep.name}, '刪除這個服務', 'danger')}</div>
        <div class="dim">每個操作都會先在對話裡請你確認，不會直接執行。</div>`;
   return `<div class="pd">
-    <div class="pd-top">${dep.healthy ? stateTag({cls:'run', label:'健康'}) : stateTag({cls:'warn', label:'還沒全部就緒'})}<span class="dim">${esc(humanSummary(dep.health_summary))}</span>${opts.inline ? `<span class="id dim">${n}</span>` : ''}</div>
+    <div class="pd-top">${dep.healthy ? stateTag({cls:'run', label:'健康'}) : dep.sleeping ? stateTag({cls:'sleep', label:'睡眠中'}) : stateTag({cls:'warn', label:'還沒全部就緒'})}<span class="dim">${esc(humanSummary(dep.health_summary))}</span>${opts.inline ? `<span class="id dim">${n}</span>` : ''}</div>
     <dl class="kv">
       <div><dt>映像檔</dt><dd class="id">${esc(dep.image || '')}</dd></div>
       <div><dt>就緒的副本</dt><dd>${repsHTML(dep.ready || 0, dep.replicas || 0)}</dd></div>
@@ -6005,7 +6088,12 @@ async function flowAnswerQuestions(id){
     const picked = fs.querySelector('input[type=radio]:checked');
     let v = picked ? picked.value : '';
     let label = picked ? picked.parentElement.textContent.trim() : '';
-    if(v === '__text__'){ v = (fs.querySelector('[data-q-text]')?.value || '').trim(); label = v; }
+    if(v === '__text__'){
+      const box = fs.querySelector('[data-q-text]');
+      v = (box?.value || '').trim(); label = v;
+      // 2026-12-02 組員實測：點了輸入框沒打字就送出，灰字的推薦值看起來像填好了，結果跳「還有問題沒回答」。空白時改用推薦值
+      if(!v && box && box.placeholder && fs.querySelector('input[value=__auto__]')){ v = '__auto__'; label = '幫我決定（' + box.placeholder + '）'; }
+    }
     if(!v){ setFlowError(root, '還有問題沒回答：' + fs.querySelector('legend').textContent); return; }
     answers[fs.dataset.qId] = v;
     lines.push(fs.querySelector('legend').textContent + ' → ' + label);
@@ -7516,7 +7604,7 @@ _INTENT_RULES = [
     ("reschedule", re.compile(_SCHED_RESCHED_RE), {}),
     ("list_schedule", re.compile(_SCHED_LIST_RE), {}),
     # 分時擴縮與休眠（2026-10-11）：放最前面，「白天調成 3 個」不能被下面的擴縮規則搶走
-    ("as_wake", re.compile(r"^(?:請|幫我)?\s*(?:喚醒|叫醒|wake\s*(?:up)?)\s*([a-z0-9][a-z0-9-]*)", re.I), {1: "name"}),
+    ("as_wake", re.compile(r"^(?:請|幫我|可以|可不可以|能不能|能)?\s*(?:幫我)?\s*(?:喚醒|叫醒|wake\s*(?:up)?)\s*([a-z0-9][a-z0-9-]*)", re.I), {1: "name"}),
     ("as_wake", re.compile(r"(?:把\s*)?([a-z0-9][a-z0-9-]*)\s*(?:喚醒|叫醒)", re.I), {1: "name"}),
     ("as_exempt_on", re.compile(r"([a-z0-9][a-z0-9-]*)\s*(?:不要|不用|別|不准|不可以|不能|永遠不要?)\s*(?:讓它|讓他)?\s*(?:進入|自動)?\s*休眠", re.I), {1: "name"}),
     ("as_exempt_on", re.compile(r"(?:把\s*)?([a-z0-9][a-z0-9-]*)\s*(?:加入|加到|放進|放到)\s*例外", re.I), {1: "name"}),
@@ -7536,7 +7624,7 @@ _INTENT_RULES = [
     ("as_show", re.compile(r"(?:分時|排程|休眠|例外)(?:擴縮)?\s*(?:的)?\s*(?:設定|狀態|清單|名單|列表|情況)|^(?:列出|查看|顯示|看看?).{0,6}(?:排程|休眠|例外)", re.I), {}),
     # 2026-10-21：排除「擴、縮、調、掛掉、壞、當機、錯誤」——「晚上 8 點把 web 擴到 3 個」是立即擴縮、「凌晨 3 點掛掉了 2 個」是在描述問題，不是設定時段
     ("as_schedule", re.compile(r"^(?!.*(?:部署|佈署|部屬|deploy|擴|縮|調|掛掉|掛了|壞|當機|當掉|錯誤|出錯)).*(?:白天|晚上|夜間|晚間|深夜|凌晨|上班時間|辦公時間|平日|工作日|週末|周末|假日|\d{1,2}\s*(?:點|[:：]\d{2})).{0,40}?\d{1,3}\s*(?:個|副本|pods?)", re.I), {}),
-    ("report",re.compile(r"^(?!.*(?:部署|deploy|起一個|開一個)).*(?:分析報告|報告|報表|週報|周報|月報|\breport\b)", re.I), {}),
+    ("report",re.compile(r"^(?!.*(?:部署|deploy|起一個|開一個|暫停|停掉|停止|關掉|關閉|刪|擴|縮|重啟|叫醒|喚醒|寫|撰寫|作文|作業|心得|主題|\d+\s*字|傳|分享|檔案)).*(?:分析報告|報告|報表|週報|周報|月報|(?<![\w-])report(?![\w-]))", re.I), {}),
     ("list_pods", re.compile(r"^(list|show|查看|顯示|列出)\s*(all\s*|所有|全部)?\s*(pods?|容器)", re.I), {}),
     ("list_deployments", re.compile(r"^(list|show|查看|顯示|列出)\s*(all\s*|所有|全部)?\s*(deploy(ment)?s?|部署)", re.I), {}),
     ("gitops_log", re.compile(r"^(gitops|deploy history|git ?log)|部署(紀錄|歷史|記錄)", re.I), {}),
@@ -7695,38 +7783,35 @@ def _cluster_snapshot_for(message: str, namespace: str = None) -> str:
     if not K8S_ENABLED and not _is_remote_ns(namespace):
         return ""
     low = (message or "").lower()
-    deps = k8s_get_deployments(namespace)
-    dep_names = [d["name"] for d in deps]
-    named = [n for n in dep_names if n and n.lower() in low]
-    if not named and not any(h in low for h in _CLUSTER_Q_HINTS):
+    # 2026-12-02：平台的喚醒器（zt-waker-*）不是使用者的服務，不列；睡眠中的服務原本被標成「異常」，
+    # 模型看到一排「異常」就編出「你叢集裡的異常都是因為…」（展前抽測第 9 題），改成照實寫狀態。
+    deps = [d for d in (k8s_get_deployments(namespace) or []) if not str(d.get("name", "")).startswith("zt-waker-")]
+    named_deps = _named_services(message, deps)
+    # 概念題（「deployment 跟 pod 差在哪」）沒點名服務時不附現況：附了模型會把概念題答成叢集診斷
+    if not named_deps and (_CONCEPT_Q_RE.search(message or "") or not any(h in low for h in _CLUSTER_Q_HINTS)):
         return ""
-    lines = []
-    lines.append("Deployments（your namespace）：")
+    lines = ["你的服務（全部列出，沒列到的就是不存在）："]
     for d in deps:
-        flag = "OK" if d["ready"] == d["replicas"] and d["replicas"] else "異常"
-        lines.append(f"  - {d['name']}: {d['ready']}/{d['replicas']} ready, image={d['image']} [{flag}]")
-    # 不健康的 pod（掃每個 deployment 的 pod）
+        lines.append(f"  - {d['name']}：{_dep_state_text(d)}，映像檔 {d['image']}")
+    if not deps:
+        lines.append("  （目前沒有任何服務）")
     unhealthy = []
-    for name in dep_names:
-        for pd in k8s_describe_pod(name, namespace):
+    for d in deps:
+        if int(d.get("replicas") or 0) == 0:
+            continue
+        for pd in k8s_describe_pod(d["name"], namespace):
             if not pd["healthy"]:
-                unhealthy.append(f"  - {pd['name']}: {pd['health_summary']}, 重啟 {pd['restarts']} 次")
+                unhealthy.append(f"  - {pd['name']}：{pd['health_summary']}，重新啟動 {pd['restarts']} 次")
     if unhealthy:
-        lines.append("不健康的 Pod：")
+        lines.append("有狀況的 Pod：")
         lines.extend(unhealthy[:8])
-    else:
-        lines.append("所有 Pod 目前健康。")
-    # 使用者點名的物件，補詳情
-    for n in named[:2]:
-        dd = k8s_describe_deployment(n, namespace)
-        if dd:
-            lines.append(f"\n{n} 詳情：{dd['health_summary']}；conditions=" +
-                         "; ".join(f"{c['type']}={c['status']}({c['reason']})" for c in dd["conditions"][:3]))
-        for pd in k8s_describe_pod(n, namespace)[:3]:
-            evs = "；".join(f"{e['reason']}: {e['message'][:80]}" for e in pd["events"][:2])
-            lines.append(f"  Pod {pd['name']}: phase={pd['phase']}, "
-                         + ", ".join(f"{c['name']}[{c['state']}{('/'+c['reason']) if c['reason'] else ''}]" for c in pd["containers"])
-                         + (f"；事件: {evs}" if evs else ""))
+    if re.search(r"修復|修過|healer|處理過", low):
+        hl = _heal_lines(namespace, None, days=7, limit=5)
+        lines.append("最近 7 天 Healer 處理紀錄：" if hl else "最近 7 天 Healer 沒有處理過任何服務。")
+        lines.extend(hl)
+    for d in named_deps[:2]:
+        lines.append(f"\n{d['name']} 的實際狀況：")
+        lines.extend("  " + x for x in _service_facts(d, namespace))
     text = "\n".join(lines)
     return text[:2000]
 
@@ -7736,12 +7821,82 @@ _POSITIVE_STATUS_WORDS = (
     "healthy", "is fine", "is ok", "is okay", "running fine", "running well",
     "no issues", "is running", "運行良好",
 )
-_IDENTIFIER_CANDIDATE_RE = re.compile(r"\b[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+\b")
+# 2026-12-02 ChatGPT 盲測2：原本用 \b，Python 的 \b 把中文也當成字母，「叫test-payment的」「new-blog-server找得到嗎」
+# 抓不到或只抓到一半，結果沒回「找不到」。改成只看英數字和連字號的前後界線
+_IDENTIFIER_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9_-])[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+(?![A-Za-z0-9_-])")
 
 
 _SHELL_WORDS = re.compile(r"\b(?:kubectl|docker|helm|kubeadm|minikube)\b", re.I)
 # 系統內部標記（[現況]、[參考知識]）或 <pod-name> 這類佔位字，不該出現在給使用者的回覆裡
-_INTERNAL_MARKS = re.compile(r"\[(?:現況|參考知識|問題)\]|<[a-z][a-z-]*-name>|<namespace>", re.I)
+_INTERNAL_MARKS = re.compile(r"\[(?:現況|參考知識|問題|平台功能)\]|<[a-z][a-z-]*-name>|<namespace>", re.I)
+
+
+# 2026-12-02 組員實測：新手問「我想建立一個遊戲 100 人玩，要如何設定規格」，本地模型回了 7 大點、一段 YAML（含 :latest）、
+# 平台沒有的工具（ELK、NFS、EBS），還寫錯規格（「256Mi 記憶體和 512Mi 記憶體」）。這類「我想做一個 X」的規劃問題資訊不夠，
+# 模型容易亂編；改成固定回覆：問兩個真的會改變規格的問題，給一句可以照抄的部署說法，數字交給部署流程依人數推算。
+_PLAN_REQUEST_RE = re.compile(
+    r"(?:我想|我要|想要|想|打算|準備|要怎麼|怎麼|如何|該怎麼|可以幫我).{0,12}"
+    r"(?:建立|建置|架設|架|搭建|開|做|辦|弄|成立|部署|上線)"
+    r".{0,30}(?:遊戲|網站|網頁|商店|商城|系統|平台|部落格|論壇|聊天室|app|App|APP|伺服器|服務|後台|報名|投票|活動)")
+# 2026-12-02 ChatGPT 盲測2：「我想部署一個PostgreSQL資料庫…」點名了軟體，是部署指令，不能回規劃引導
+_PLAN_EXCLUDE_RE = re.compile(r"deployment|pod|service\b|ingress|namespace|是什麼|差別|為什麼|有沒有壞|狀態|"
+                              r"nginx|wordpress|mysql|mariadb|postgres|redis|mongo|ghost|nextcloud|gitea|minecraft|"
+                              r"mattermost|grafana|rabbitmq|httpd|apache|映像檔|image|:\d", re.I)
+_PEOPLE_RE = re.compile(r"(\d{1,7})\s*(?:個)?\s*(?:人|位|名|users?)", re.I)
+
+
+def _plan_request_reply(message: str):
+    """新手的規劃問題 → 固定的引導回覆；不是這類問題回 None。"""
+    msg = message or ""
+    if len(msg) > 200 or not _PLAN_REQUEST_RE.search(msg) or _PLAN_EXCLUDE_RE.search(msg):
+        return None
+    m = _PEOPLE_RE.search(msg)
+    n = m.group(1) if m else None
+    # 例子跟著問題換（2026-12-02 展前抽測：問商店、聊天室也回「玩家分數」「my-game」）
+    img, data_ex = "my-app", "會員資料、上傳的檔案"
+    for rx, i, dx in _PLAN_KINDS:
+        if re.search(rx, msg, re.I):
+            img, data_ex = i, dx
+            break
+    people = (f"\n\n你提到 {n} 人使用。部署時把人數一起講，我會依人數推算要開幾個副本、每個要多少 CPU 和記憶體，"
+              "並估算每月費用，部署前讓你確認。") if n else ""
+    example = f"幫我部署 myname/{img}:1.0，給 {n} 人同時用，port 3000" if n else f"幫我部署 myname/{img}:1.0，port 3000"
+    return ("可以，我幫你準備。在這個平台不用自己寫設定檔，跟我說要部署什麼，我會產生部署單給你確認。先確認兩件事：\n\n"
+            f"1. **程式寫好了嗎？** 有的話告訴我映像檔名稱（例如 myname/{img}:1.0）。還沒有的話，"
+            "可以先說「幫我開一個 nginx 網站」，用範例網站熟悉流程。\n"
+            f"2. **資料要不要保存？** 例如{data_ex}。要的話需要另外部署一個資料庫（例如 PostgreSQL），"
+            "平台一次部署一個服務，部署完程式再部署資料庫。"
+            f"{people}\n\n準備好就直接跟我說，例如：「{example}」。")
+
+
+_PLAN_KINDS = (
+    (r"遊戲|game", "my-game", "玩家分數、排行榜"),
+    (r"商店|商城|購物|電商|shop", "my-shop", "會員、訂單、商品資料"),
+    (r"聊天", "my-chat", "聊天紀錄、帳號"),
+    (r"報名|投票|活動|問卷", "my-event", "報名或投票資料"),
+    (r"部落格|論壇|blog", "my-blog", "文章、留言"),
+)
+
+
+_YAML_BLOCK_RE = re.compile(r"```[^\n]*\n.*?```", re.S)
+
+
+def _strip_yaml(message: str, reply: str) -> str:
+    """零接觸：設定由部署單處理，回覆裡的 YAML 區塊拿掉（使用者自己問 YAML 時不拿）。2026-12-02"""
+    if not reply or re.search(r"yaml|yml|manifest|設定檔", message or "", re.I):
+        return reply
+    # 2026-12-02 第二輪：實測模型會吐沒收尾的 ```yaml（GPU 題整段編造的 YAML），原本只拿掉收尾完整、含 apiVersion 的區塊。
+    # 零接觸平台不需要使用者看程式碼，使用者沒問程式碼時，所有程式碼區塊（含沒收尾的）都拿掉。
+    if re.search(r"程式|code|python|java|script|函式|指令", message or "", re.I):
+        out = _YAML_BLOCK_RE.sub(lambda m: "" if re.search(r"apiVersion:|kind:\s*\w|spec:|containers:", m.group(0)) else m.group(0), reply)
+    else:
+        out = _YAML_BLOCK_RE.sub("", reply)
+        out = re.sub(r"```.*\Z", "", out, flags=re.S)
+    out = re.sub(r"(?m)^.*(?:YAML|yaml)\s*(?:檔案)?(?:示例|範例|例子|如下)[：:]?\s*$\n?", "", out)
+    out = re.sub(r"\n{3,}", "\n\n", out).strip()
+    if out != reply.strip():
+        out += "\n\n（設定不用自己寫：跟我說要部署什麼，我會產生部署單給你確認。）"
+    return out
 
 
 def _strip_shell_commands(message: str, reply: str) -> str:
@@ -7814,6 +7969,381 @@ def _verify_grounded_reply(message: str, reply: str, namespace: str = None) -> s
     return reply
 
 
+# ── 2026-12-02 展前問答幻覺抽測（9 題 6 題有問題）後新增 ──────────────────────────────
+# 1. 問某個服務的狀況：本地模型會漏講睡眠、重新啟動、Healer 剛修過（實測 demo-oom1 剛被修過 OOM 卻回「正常」），
+#    改成直接用系統資料組回答，不經過模型。
+# 2. 問平台沒有的功能（Istio、ELK、自訂網域…）：模型會照一般 K8s 常識編步驟（改 /etc/hosts、自簽憑證），改成固定回答。
+# 3. 模型回答送出前：刪掉沒有根據的推論、要使用者貼 YAML、只剩開頭的「以下命令：」，用語換成台灣說法。
+_STATUS_Q_RE = re.compile(r"狀態|狀況|怎麼樣|怎樣|如何了|有沒有|有無|出問題|問題|壞|正常|健康|副本|幾個|在跑|跑起來|活著|死掉|死了|掛掉|停了|"
+                          r"重啟|重新啟動|掛了|當掉|好了嗎|還好嗎|映像檔|image|版本|不見|消失|status|health", re.I)
+
+
+def _ago_text(ts) -> str:
+    try:
+        if isinstance(ts, str):
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        sec = max(0, _time.time() - float(ts))
+    except Exception:
+        return ""
+    if sec < 3600:
+        return f"{int(sec // 60)} 分鐘前"
+    if sec < 86400:
+        return f"{int(sec // 3600)} 小時前"
+    return f"{int(sec // 86400)} 天前"
+
+
+def _named_services(message: str, deps: list) -> list:
+    """句子裡點名的自己的服務（不含平台的喚醒器 zt-waker-*）。"""
+    low = (message or "").lower()
+    return [d for d in deps if d.get("name") and not str(d["name"]).startswith("zt-waker-")
+            and re.search(r"(?<![a-z0-9-])" + re.escape(str(d["name"]).lower()) + r"(?![a-z0-9-])", low)]
+
+
+def _dep_state_text(d: dict) -> str:
+    rep, ready = int(d.get("replicas") or 0), int(d.get("ready") or 0)
+    if rep == 0 and d.get("sleeping"):
+        return f"睡眠中（副本數 0，有人連線時自動叫醒，醒來開 {d.get('sleep_replicas') or 1} 個）"
+    if rep == 0:
+        return "副本數 0，沒有 Pod 在跑（不是睡眠）"
+    if ready >= rep:
+        return f"{ready}/{rep} 個副本就緒，正常提供服務"
+    return f"只有 {ready}/{rep} 個副本就緒"
+
+
+def _heal_lines(namespace: str, app: str = None, days: int = 7, limit: int = 3) -> list:
+    """最近的 Healer 處理紀錄（只用結構化欄位）。app=None 時列整個帳號。"""
+    try:
+        from core import event_store
+        evs = [e for e in event_store.query(namespace, since=_time.time() - days * 86400, kinds=["heal"])
+               if app is None or e.get("app") == app][-limit:]
+    except Exception:
+        return []
+    out = []
+    for e in reversed(evs):
+        dd = e.get("data") or {}
+        label = dd.get("action_label") or _HEAL_ACTION_LABEL.get(dd.get("action"), dd.get("action") or "檢查")
+        if e.get("outcome") == "inspect":
+            result = "只檢查並通知，沒有動手"
+        elif dd.get("verify") == "ok":
+            result = "確認修好了"
+        elif dd.get("verify") == "fail" or e.get("outcome") in ("fail", "failed", "error"):
+            result = "沒有修好"
+        else:
+            result = "已處理"
+        cause = str(dd.get("root_cause") or "")[:60]
+        t = datetime.fromtimestamp(float(e["ts"])).strftime("%m-%d %H:%M")
+        out.append(f"- {t} {e.get('app') or ''}：{label}，{result}" + (f"（原因：{cause}）" if cause else ""))
+    return out
+
+
+def _service_facts(d: dict, namespace: str = None) -> list:
+    """一個服務的實際狀況（副本、Pod、重新啟動、Healer 紀錄），每行一個事實。"""
+    name = d["name"]
+    lines = [f"{name} 目前{_dep_state_text(d)}。" if not _dep_state_text(d).startswith("睡眠")
+             else f"{name} 目前在{_dep_state_text(d)}，不佔資源。"]
+    if d.get("image"):
+        lines.append(f"{name} 用的映像檔是 {d['image']}。")
+    try:
+        pods = [p for p in (k8s_get_pods(name, namespace) or []) if (p.get("app") or name) == name]
+    except Exception:
+        pods = []
+    total = sum(int(p.get("restarts") or 0) for p in pods)
+    bad = [p for p in pods if p.get("phase") not in ("Running", "Succeeded")]
+    if bad:
+        lines.append("有 Pod 不在執行中：" + "、".join(f"{p['name']}（{p.get('phase')}）" for p in bad[:3]) + "。")
+    if total:
+        last = max((p.get("last_restart_at") or "" for p in pods), default="")
+        when = _ago_text(last) if last else ""
+        lines.append(f"Pod 從建立以來重新啟動過 {total} 次" + (f"，最近一次在 {when}" if when else "") + "。")
+    heals = _heal_lines(namespace, name)
+    if heals:
+        lines.append("最近 7 天 Healer 的處理紀錄：")
+        lines.extend(heals)
+    else:
+        lines.append("最近 7 天 Healer 沒有處理過它。")
+    return lines
+
+
+def _service_status_reply(message: str, namespace: str = None):
+    """問題點名「一個」自己的服務、而且在問狀況 → 用系統資料組回答（不經過模型）；其他情況回 None。"""
+    msg = message or ""
+    if len(msg) > 120 or not _STATUS_Q_RE.search(msg):
+        return None
+    try:
+        deps = k8s_get_deployments(namespace) or []
+    except Exception:
+        return None
+    named = _named_services(msg, deps)
+    if not 1 <= len(named) <= 3:
+        return None
+    if len(named) == 1:
+        lines = _service_facts(named[0], namespace)
+        lines.append(f"要看 log 和詳細內容，到「我的服務」點開 {named[0]['name']}。")
+        return "\n".join(lines)
+    # 2026-12-02 ChatGPT 盲測1：「shop-api跟shop-web現在是正常的嗎」點名兩個服務時原本回沒有資料
+    parts = ["\n".join(_service_facts(d, namespace)) for d in named]
+    parts.append("服務之間有沒有互相依賴，要看你的程式設定，平台沒有這項資料。要看 log 和詳細內容，到「我的服務」點開各個服務。")
+    return "\n\n".join(parts)
+
+
+_COST_Q_RE = re.compile(r"錢|費用|花費|成本|月費|貴|便宜|cost", re.I)
+# 2026-12-02 ChatGPT 盲測2：「目前叢集還剩多少記憶體可以用」回沒有資料。叢集剩餘資源是即時資料，用資源總覽同一份資料回答
+_CAPACITY_Q_RE = re.compile(r"(?:叢集|平台|機器|主機|伺服器).{0,10}(?:還剩|剩下|剩多少|夠不夠|多少.{0,4}可以用|可用)|"
+                            r"(?:還剩|剩下|剩多少).{0,8}(?:記憶體|CPU|cpu|資源|空間)")
+
+
+def _cluster_capacity_reply(message: str, namespace: str = None):
+    msg = message or ""
+    if len(msg) > 120 or not _CAPACITY_Q_RE.search(msg):
+        return None
+    try:
+        d = _dashboard_summary(namespace)
+    except Exception:
+        return None
+    cap, used, rem = d.get("cluster_capacity"), d.get("cluster_used"), d.get("cluster_remaining")
+    if not (cap and used and rem):
+        return None
+    lines = [f"叢集目前的資源：CPU 共 {cap['cpu_cores']} 核，已用 {used['cpu_cores']} 核，還剩 {rem['cpu_cores']} 核；"
+             f"記憶體共 {cap['mem_gib']} GiB，已用 {used['mem_gib']} GiB，還剩 {rem['mem_gib']} GiB。"]
+    if d.get("my_total_cpu_cores") is not None:
+        lines.append(f"你的服務目前要求 CPU {d['my_total_cpu_cores']} 核、記憶體 {d['my_total_mem_gib']} GiB。")
+    lines.append("部署前的審查會檢查叢集剩下的空間，不夠時會先擋下並說明，不會硬塞進去。"
+                 "服務如果因為記憶體用超過自己的上限被終止，Healer 會依證據調高上限。詳細的用量和趨勢可以到「資源總覽」看。")
+    return "\n".join(lines)
+
+
+def _service_cost_reply(message: str, namespace: str = None):
+    """問自己服務的費用（「shop-api 跟 festival-web 哪一個比較吃錢」）→ 用資源設定估算（跟分析報告同一套單價），不經過模型。"""
+    msg = message or ""
+    if len(msg) > 120 or not _COST_Q_RE.search(msg):
+        return None
+    try:
+        deps = k8s_get_deployments(namespace) or []
+    except Exception:
+        return None
+    named = _named_services(msg, deps)
+    if not named:
+        return None
+    from agents.cost_agent import CPU_USD_PER_HOUR, MEM_USD_PER_GIB_HOUR, HOURS_PER_MONTH
+    rows = {r["name"]: r for r in (_my_deployment_resource_breakdown(namespace).get("deployments") or [])}
+    lines, costs = [], []
+    for d in named:
+        r = rows.get(d["name"])
+        if not r:
+            continue
+        usd = round((r["cpu_cores"] * CPU_USD_PER_HOUR + r["mem_gib"] * MEM_USD_PER_GIB_HOUR) * HOURS_PER_MONTH, 2)
+        costs.append((usd, d["name"]))
+        if not r["replicas"]:
+            lines.append(f"{d['name']}：目前 0 個副本（睡眠或停止中），不佔資源，估計每月 $0。")
+        else:
+            lines.append(f"{d['name']}：{r['replicas']} 個副本，共要求 CPU {r['cpu_cores']} 核、記憶體 {r['mem_gib']} GiB，"
+                         f"估計每月 ${usd}。")
+    if not lines:
+        return None
+    if len(costs) >= 2:
+        costs.sort(reverse=True)
+        lines.append("兩者一樣。" if costs[0][0] == costs[1][0] else f"比較花錢的是 {costs[0][1]}。")
+    lines.append("這是依資源設定（requests）和公有雲隨需方案牌價粗估，實際費用依使用的雲端方案而定；"
+                 "服務休眠時不佔資源。全部服務的總額可以看分析報告。")
+    return "\n".join(lines)
+
+
+_NOT_DEPLOY_RE = re.compile(r"幫我部署|部署一個|幫我開|deploy\b", re.I)
+_CONCEPT_Q_RE = re.compile(r"是什麼|什麼是|什麼意思|是指|差在哪|差別|差異|原理|為什麼會|有什麼好處", re.I)
+
+
+def _platform_feature_reply(message: str):
+    """問平台功能、而且明確對到 core/platform_facts 的條目 → 直接回條目原文（抽取式，不經過模型）。
+    概念題（「PVC 是什麼」）和部署指令不走這裡。"""
+    msg = message or ""
+    if len(msg) > 200 or _NOT_DEPLOY_RE.search(msg) or _CONCEPT_Q_RE.search(msg):
+        return None
+    try:
+        from core import platform_facts, k8s_glossary
+        if k8s_glossary.lookup(msg):
+            return None
+        hits = platform_facts.keyword_hits(msg)
+    except Exception:
+        return None
+    return "\n\n".join(f["text"] for f in hits[:3]) if hits else None
+
+
+_LIST_SERVICES_RE = re.compile(r"(?:有|列出|看).{0,4}哪些服務|服務有哪些|服務清單|列出.{0,6}服務|我有幾個服務")
+_HEAL_HISTORY_RE = re.compile(r"(?:哪個|哪些|有沒有|最近).{0,10}(?:被)?(?:自動)?修(?:復|過|好)|修復紀錄|healer.{0,6}(?:紀錄|做了什麼)", re.I)
+
+
+def _live_list_reply(message: str, namespace: str = None):
+    """問「有哪些服務」「最近哪個服務被修過」→ 用系統資料直接列；其他情況回 None。"""
+    msg = message or ""
+    if len(msg) > 80:
+        return None
+    if _HEAL_HISTORY_RE.search(msg):
+        hl = _heal_lines(namespace, None, days=7, limit=5)
+        return ("最近 7 天 Healer 的處理紀錄：\n" + "\n".join(hl)) if hl else "最近 7 天 Healer 沒有處理過任何服務。"
+    if _LIST_SERVICES_RE.search(msg):
+        deps = [d for d in (k8s_get_deployments(namespace) or []) if not str(d.get("name", "")).startswith("zt-waker-")]
+        if not deps:
+            return "你目前沒有任何服務。要部署的話，直接跟我說要部署什麼。"
+        return (f"你目前有 {len(deps)} 個服務：\n" + "\n".join(f"- {d['name']}：{_dep_state_text(d)}" for d in deps)
+                + "\n\n要看某個服務的詳細狀況，可以問「服務名稱 有沒有壞」。")
+    return None
+
+
+_CHITCHAT_RE = re.compile(r"^\s*(?:你好|您好|嗨|哈囉|hi|hello|hey|謝謝|感謝|早安|午安|晚安|你是誰|你會做什麼|你能做什麼)", re.I)
+
+
+def _no_evidence_reply(facts: list = None) -> str:
+    """沒有根據可以回答時的回覆：照實說，並告訴使用者平台能怎麼幫（不讓模型自由發揮）。"""
+    head = "這個問題我手上沒有可靠的資料，不想亂回答。"
+    if facts:
+        return "這題我沒辦法給你完整的回答，跟你問的有關的平台功能是：\n\n" + "\n\n".join(f["text"] for f in facts[:2])
+    return (head + "我能幫你的是：部署服務（直接說要部署什麼）、查自己服務的狀況（「服務名稱 有沒有壞」）、"
+            "調整副本數或排程、看報告，以及解釋 Kubernetes 的基本概念。")
+
+
+_GREETING_REPLY = ("你好，我是 Hyperion 的助理。我可以幫你部署服務（直接說要部署什麼）、查自己服務的狀況"
+                   "（例如「shop-web 有沒有壞」）、調整副本數或排程、整理報告，也可以解釋 Kubernetes 的基本概念。")
+
+
+def _greeting_reply(message: str):
+    """單純打招呼、問「你是誰」→ 固定回覆（不經過模型）。"""
+    msg = (message or "").strip()
+    if len(msg) <= 12 and re.match(r"^\s*(?:謝謝|感謝|thanks?|thank\s*you)", msg, re.I):
+        return "不客氣，還有需要再跟我說。"
+    if len(msg) <= 12 and _CHITCHAT_RE.search(msg):
+        return _GREETING_REPLY
+    return None
+
+
+# 2026-12-02 Gemini 盲測1：「boba-order 怎麼不見了 幫我找一下」「把 hw-final 暫停」沒有狀態字眼，沒回「找不到」
+_SERVICE_TALK_RE = re.compile(r"失敗|看一下|幫我看|這個服務|為什麼一直|找一下|找不到|在哪|暫停|停掉|停止|關掉|關閉|刪|擴|縮|叫醒|喚醒|重開|錢|費用|花費|成本|貴|便宜")
+
+
+def _missing_service_reply(message: str, namespace: str = None):
+    """問某個服務的狀況，但那個名稱不是自己的服務 → 照實說找不到，列出真的有的服務（不經過模型）。"""
+    msg = message or ""
+    if len(msg) > 120 or not (_STATUS_Q_RE.search(msg) or _SERVICE_TALK_RE.search(msg)):
+        return None
+    cands = [m.group(0) for m in _IDENTIFIER_CANDIDATE_RE.finditer(msg)]
+    if not cands:
+        return None
+    try:
+        deps = [d for d in (k8s_get_deployments(namespace) or []) if not str(d.get("name", "")).startswith("zt-waker-")]
+    except Exception:
+        return None
+    names = {str(d["name"]).lower() for d in deps}
+    missing = [c for c in cands if c.lower() not in names]
+    if not missing or _named_services(msg, deps):
+        return None
+    have = "、".join(d["name"] for d in deps[:12]) or "（目前沒有任何服務）"
+    return f"找不到叫 {missing[0]} 的服務，你的帳號裡沒有這個名稱。你目前的服務有：{have}。請確認名稱是否打錯。"
+
+
+_TROUBLE = None
+_TROUBLE_STOP = {"service", "cronjob", "ingress", "unknown", "probe", "failed", "error", "format", "denied",
+                 "permission", "code", "exit", "init"}
+
+
+def _trouble_entries():
+    global _TROUBLE
+    if _TROUBLE is None:
+        try:
+            import yaml as _yaml
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rag", "knowledge", "troubleshooting.yaml"),
+                      encoding="utf-8") as fh:
+                items = _yaml.safe_load(fh) or []
+        except Exception:
+            items = []
+        out = []
+        for it in items:
+            sym = str(it.get("symptom") or "")
+            toks = {t.lower() for t in re.findall(r"[A-Za-z][A-Za-z]{4,}", sym)} - _TROUBLE_STOP
+            phrases = [p for p in ("exec format error", "permission denied") if p in sym.lower()]
+            if re.search(r"137", sym):
+                toks.add("137")
+            if toks or phrases:
+                out.append((toks, phrases, it))
+        _TROUBLE = out
+    return _TROUBLE
+
+
+def _troubleshoot_reply(message: str):
+    """問到知識庫疑難排解表裡的錯誤狀態（OOMKilled、CrashLoopBackOff…）→ 直接用表裡的內容回答（抽取式）。
+    原因：實測模型把 OOMKilled 答成「檢查記憶體上限是否設定過高」（方向相反），向量相似度核對抓不到這種錯。"""
+    low = (message or "").lower()
+    if len(low) > 150:
+        return None
+    best = None
+    for toks, phrases, it in _trouble_entries():
+        hit = [t for t in toks if re.search(r"(?<![a-z])" + re.escape(t) + r"(?![a-z])", low)] + [p for p in phrases if p in low]
+        if not re.search(r"fail|失敗|一直|重啟|重新啟動|不就緒|沒有就緒", low):
+            hit = [t for t in hit if t not in ("liveness", "readiness")]
+        if hit and (best is None or len(hit) > best[0]):
+            best = (len(hit), it)
+    if not best:
+        return None
+    it = best[1]
+    clean = lambda x: re.sub(r"（[^）]*kubectl[^）]*）|\([^)]*kubectl[^)]*\)", "", str(x)).strip()
+    lines = [f"{it.get('symptom')}：{it.get('plain')}。"]
+    causes = [clean(c) for c in it.get("causes") or [] if clean(c)]
+    if causes:
+        lines.append("常見原因：\n" + "\n".join(f"- {c}" for c in causes))
+    fixes = [clean(f) for f in it.get("fix") or [] if clean(f) and "kubectl" not in clean(f)]
+    if fixes:
+        lines.append("處理方式：\n" + "\n".join(f"- {f}" for f in fixes))
+    if it.get("healer"):
+        lines.append(f"平台的自動修復：{it['healer']}。")
+    lines.append("如果是你的某個服務出現這個狀況，可以說「服務名稱 有沒有壞」，我會讀它的 log 幫你判斷。")
+    return "\n\n".join(lines)
+
+
+# 問答用的知識庫來源：只用給使用者看的 K8s 說明文件。
+# 排除：prompt_qa_seed（訓練用的 YAML 範例，模型會照抄成編造的 YAML）、translation_layer_notes（開發筆記）、
+# zerotouch_user_guide（過時的平台說明，例如已經沒有的「Scan Now」按鈕；平台功能改由 core/platform_facts 提供）。
+_CHAT_KB_EXCLUDE = ("prompt_qa_seed", "translation_layer_notes.md", "zerotouch_user_guide.md")
+# 0.58 依開發題校準：不相關文件最高 0.572、相關文件 0.597 起（兩邊很接近，見 experiments/chat_grounding）
+CHAT_GATE_SCORE = 0.58
+
+
+def _chat_kb_docs(message: str, history: list = None) -> list:
+    from rag.retriever import retrieve_with_history
+    docs = retrieve_with_history(message, history=history, top_k=8, min_score=0.0)
+    return [d for d in docs if not str(d.get("source", "")).startswith(_CHAT_KB_EXCLUDE)
+            and float(d.get("score") or 0) >= CHAT_GATE_SCORE][:2]
+
+
+_CHAT_TW_TERMS = (("域名", "網域"), ("證書", "憑證"), ("配置檔", "設定檔"), ("配置", "設定"), ("映象", "映像檔"),
+                  ("名稱空間", "namespace"), ("自定義", "自訂"), ("IP地址", "IP 位址"), ("訪問", "連線"),
+                  ("暴露", "對外開放"), ("根據你提供的", "根據目前的"))
+_UNGROUNDED_RE = re.compile(
+    r"請(?:提供|貼上|給我)[^。！？\n]{0,20}(?:yaml|YAML|設定檔|deployment|Deployment)"
+    r"|你在\s*chat\s*中提到"
+    r"|(?:所有|全部|這些)[^。！？\n]{0,12}(?:異常|問題|錯誤)[^。！？\n]{0,12}都是因為")
+_DANGLING_CMD_RE = re.compile(r"[^。！？\n]*(?:以下|下面|下列|這些)的?(?:命令|指令)[^。！？\n]*[：:]\s*$")
+
+
+def _clean_model_reply(reply: str) -> str:
+    """模型回答送出前的固定檢查：用語、沒有根據的句子、只剩開頭的「以下命令：」。"""
+    if not reply:
+        return reply
+    try:
+        from agents.pipeline.schema import tw_terms
+        out = tw_terms(reply)
+    except Exception:
+        out = reply
+    for a, b in _CHAT_TW_TERMS:
+        out = out.replace(a, b)
+    kept = []
+    for line in out.split("\n"):
+        line = _DANGLING_CMD_RE.sub("", line)
+        parts = re.split(r"(?<=[。！？])", line)
+        line = "".join(p for p in parts if not _UNGROUNDED_RE.search(p))
+        kept.append(line)
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+    return out or ("這個問題我沒有足夠的資料可以回答。如果是某個服務的狀況，請說「服務名稱 有沒有壞」；"
+                   "要部署東西，直接說要部署什麼。")
+
+
 def _looks_like_system_help(message: str) -> bool:
     low = (message or '').lower()
     product_terms = (
@@ -7868,7 +8398,7 @@ def _system_help_reply(message: str) -> str:
             "直接在 Chat 打字描述你要部署的東西就可以了。建議格式：\n\n"
             "`deploy <數量> <image> pods for <app-name>, port <port>`\n\n"
             "範例：\n"
-            "- `deploy 3 nginx:latest pods for web-frontend, port 80`\n"
+            "- `deploy 3 nginx:1.27 pods for web-frontend, port 80`\n"
             "- `spin up 4 node:20-alpine pods for api-gateway, port 3000`\n"
             "- `幫我部署 5 個 redis pods 給 cache-service port 6379`\n\n"
             "送出後系統會解析 replicas/image/app/port，跑 Guardian、Agent review、dry-run，K8s 連線正常時才建立 Deployment。"
@@ -7882,7 +8412,7 @@ def _system_help_reply(message: str) -> str:
         "- `Healer`：掃描 CrashLoopBackOff/OOMKilled/ImagePullBackOff 等異常 Pod，並刪除重建。\n"
         "- `GitOps Log`：看部署歷史與 rollback 線索。\n"
         "- `Metrics`：看 Prometheus 與叢集基本指標。\n\n"
-        "如果你要部署，直接輸入例如：`deploy 3 nginx:latest pods for web-frontend, port 80`。"
+        "如果你要部署，直接輸入例如：`deploy 3 nginx:1.27 pods for web-frontend, port 80`。"
     )
 
 
@@ -7977,25 +8507,94 @@ def api_chat():
                      f"累積達到門檻將自動封鎖帳號。"
                      ,
         })
-    if _looks_like_system_help(message):
-        return jsonify({"reply": _system_help_reply(message), "source": "system_help"})
-
+    # ── 2026-12-02 問答改成「有根據才回答」（根本修正，論文依據見 core/grounding.py）──────────
+    # 順序：1) 即時資料的問題用系統資料直接回答 2) 平台功能明確對到就回功能清單原文
+    #       3) 其他問題先收集根據資料（平台功能、知識庫、現況），完全沒有根據就不讓模型回答
+    #       4) 模型回答後逐句核對，沒有根據的句子刪掉，刪太多就改回「沒有資料」
     user_ns = _session_ns()
-    # 問題若牽涉即時叢集狀態，先撈一份精簡快照當背景資料塞給模型（接地問答）。
-    grounded = message
+    try:
+        _live = (_greeting_reply(message) or _cluster_capacity_reply(message, user_ns) or _service_cost_reply(message, user_ns)
+                 or _service_status_reply(message, user_ns)
+                 or _missing_service_reply(message, user_ns) or _live_list_reply(message, user_ns))
+    except Exception as e:
+        print(f"[問答] 即時資料回答失敗，改走一般流程：{e}")
+        _live = None
+    if _live:
+        return jsonify({"reply": _live, "source": "live_data"})
+    _plan = _plan_request_reply(message)
+    if _plan:
+        return jsonify({"reply": _plan, "source": "plan_guide"})
+    # 2026-12-02 第五輪：平台功能、K8s 名詞、疑難排解、新手常問改成同一套「答案卡＋語意比對」（core/answer_cards.py），
+    # 取代原本三套關鍵字規則（_platform_feature_reply、_troubleshoot_reply、k8s_glossary.answer）
+    try:
+        from core import answer_cards
+        _card = answer_cards.answer(message)
+    except Exception as e:
+        print(f"[問答] 答案卡比對失敗，改走一般流程：{e}")
+        _card = None
+    if _card:
+        return jsonify({"reply": _card["text"], "source": "card:" + _card["card_id"], "score": _card["score"]})
+    if _looks_like_system_help(message):
+        # 原本的平台介紹寫的是舊介面（Scan Now 按鈕、deploy 3 nginx:latest 的指令格式），改回新手入門卡
+        try:
+            from core import answer_cards
+            _start = next(c for c in answer_cards.cards() if c["id"] == "n:start")["text"]
+        except Exception:
+            _start = _system_help_reply(message)
+        return jsonify({"reply": _start, "source": "system_help"})
+
+    facts, rag_docs = [], []
+    try:
+        from core import platform_facts
+        # 只附最相關的一條、分數 0.6 以上：向量相似度對平台功能的區分度不高（「Windows 容器」配到 Helm 0.592）
+        facts = platform_facts.relevant(message, top_k=1, min_score=0.6)
+    except Exception as e:
+        print(f"[問答] 平台功能檢索失敗：{e}")
+    try:
+        rag_docs = _chat_kb_docs(message, history)
+    except Exception as e:
+        print(f"[問答] 知識庫檢索失敗：{e}")
     snap = _cluster_snapshot_for(message, user_ns)
+    if not (facts or rag_docs or snap):
+        return jsonify({"reply": _no_evidence_reply(), "source": "no_evidence"})
+    # 2026-12-02 第四輪：三輪實測下來，只要讓 3B 模型自由生成，就會出現跟根據資料主題很像、但內容錯的句子
+    # （「每週一」說成「每天」、問記憶體回 Llama 8B 要 16GB），逐句的向量相似度核對抓不到（Auto-GDA 指出的限制）。
+    # 所以預設不讓模型自由生成：回答只來自上面的固定來源（即時資料、平台功能、名詞說明、疑難排解），
+    # 對不到就照實說並附上相關的平台功能。CHAT_FREE_GENERATION=1 可以切回「模型生成＋逐句核對」。
+    if os.environ.get("CHAT_FREE_GENERATION", "0") != "1":
+        # 答案卡沒有夠像的就照實說；不再附「相關功能」：向量相似度在這個分數區間常常配到不相關的功能（IPv6 配到 SSL）
+        return jsonify({"reply": _no_evidence_reply(), "source": "no_generation"})
+    parts = []
+    if facts:
+        parts.append("[平台功能]\n" + "\n".join(f["text"] for f in facts))
+    if rag_docs:
+        parts.append("[參考知識]\n" + "\n\n---\n\n".join(d["text"].strip()[:450] for d in rag_docs))
     if snap:
-        grounded = f"[現況]\n{snap}\n\n[問題]\n{message}"
+        parts.append(f"[現況]\n{snap}")
+    grounded = "\n\n".join(parts + [f"[問題]\n{message}"]) if parts else message
     # 專案裡的對話：把專案指示當成背景資料（2026-10-21；沒帶 project_id 就跟原本一樣）
     proj_note = _ws_project_instructions(data.get("project_id"))
     if proj_note:
         grounded = f"[專案指示（使用者為這個專案設定的偏好，僅供參考）]\n{proj_note}\n\n{grounded}"
-    reply, sources = chat_llama(grounded, history)
+    reply, _ = chat_llama(grounded, history, skip_rag=True)
+    sources = rag_docs
     if reply.startswith("[Local Model unavailable]"):
         reply, sources = _fallback_chat_reply(message, history, user_ns)
     else:
         reply = _verify_grounded_reply(message, reply, user_ns)
         reply = _strip_shell_commands(message, reply)
+        reply = _strip_yaml(message, reply)
+        reply = _clean_model_reply(reply)
+        evidence = [f["text"] for f in facts] + [d["text"] for d in rag_docs] + ([snap] if snap else [])
+        if evidence:
+            try:
+                from core import grounding
+                g = grounding.check(reply, evidence, message)
+                if g["dropped"]:
+                    print(f"[問答] 逐句核對刪掉 {len(g['dropped'])} 句：{g['dropped']}")
+                reply = _no_evidence_reply(facts) if (g["ratio_dropped"] > 0.5 or not g["text"].strip()) else g["text"]
+            except Exception as e:
+                print(f"[問答] 逐句核對失敗，保留原回答：{e}")
     resp = {"reply": reply}
     if sources:
         from rag.retriever import confidence_label
@@ -8035,19 +8634,131 @@ def api_intent():
     msg = (request.get_json() or {}).get("message", "").strip()
     if not msg:
         return jsonify({"action": "qa", "args": {}, "confidence": 0.0, "source": "empty"})
+    if _question_first(msg):
+        return jsonify({"action": "qa", "args": {}, "confidence": 1.0, "source": "question_first"})
     hit = _rule_intent(msg)
     if hit:
-        return jsonify({**hit, "confidence": 1.0, "source": "rule"})
+        return jsonify(_intent_guard(msg, {**hit, "confidence": 1.0, "source": "rule"}))
     # 2026-11-08：規則比不到時先問 Gemini（附上使用者現有的服務），查核過才採用；
     # Gemini 不能用或回答不合格才交給 3B 分類器。見 agents/intent_route.py。
     routed = _route_intent_with_gemini(msg)
     if routed:
-        return jsonify(routed)
+        return jsonify(_intent_guard(msg, routed))
     try:
         result = classify_intent(msg)
     except Exception:
         result = {"action": "qa", "args": {}, "confidence": 0.0, "source": "llm_unavailable"}
-    return jsonify(result)
+    return jsonify(_intent_guard(msg, result))
+
+
+# 2026-12-02 介面實測（回歸題 114 題）：新手用問句問功能（「可以預約明天再部署嗎」「部署要花多少錢」
+# 「可以把服務退回上一個版本嗎」）被當成部署／回滾指令；問不存在的服務被回「我不太確定你是要 describe_deployment」。
+# 問句而且沒有點名自己的服務、沒有具體規格時，交給問答（/api/chat 會用平台資料回答）。
+_QUESTION_FORM_RE = re.compile(r"[？?]|嗎|是什麼|什麼是|怎麼|怎樣|如何|能不能|可不可以|會不會|要不要|是不是|多少錢|為什麼|有沒有|哪裡|去哪|哪個")
+_ACT_KINDS = {"deploy", "scale", "rollback", "delete", "update_image", "schedule"}
+# 2026-12-02 情境部署開發題（dev_scenario 200 題）：「給我一個伺服器」「弄一個可以讓新人貼程式碼的網頁」「需要一個資料庫」
+# 是部署需求，不能被當成單純的問題（問句檢查和 _intent_guard 都不攔）。「多開幾個／少開幾個」是調整副本，不算。
+_DEPLOY_NEED_RE = re.compile(r"(?<![少多])(?:需要|給我|弄|做|架|開|建立?|準備|來|部署|佈署|部屬)\s*(?:一|兩|幾)?\s*(?:個|套|台)(?!月|禮拜|星期|小時|人)"
+                             r"|弄個|弄到.{0,8}(?:跑|上線)|跑起來|架起來|要一個|有[沒迷]有那種|那種可以|能不能(?:幫|讓)(?!我)")
+_SYMPTOM_RE = re.compile(r"慢|卡卡|卡住|打不開|連不上|重開|重啟|當掉|掛掉|掛了|錯誤|失敗|不見|空白|一片白|跑不出來")
+_NAMED_ACT_KINDS = {"scale", "rollback", "delete", "update_image"}   # 要指定既有服務的操作（部署、預約不算）
+_LOOKUP_KINDS = {"describe_deployment", "pod_health", "describe_pod", "list_deployments", "list_pods"}
+# 明確的指令特徵：有這些就不是單純的問題（交給原本的意圖判斷）
+# 2026-12-02 Gemini 盲測1：「是會幫我多備份一份的意思嗎」的「幫我」不是請求。只有句首、標點後或「可以／能不能／麻煩」
+# 後面的「幫我」才算請求（前端 REQUEST_RE 同一個規則）
+_REQUEST_RE = re.compile(r"(?:^|[\s，,。.!！?？]|可以|能不能|可不可以|能否|麻煩你?|你|再|先)幫我|請(?:幫|你)")
+_COMMAND_MARK_RE = re.compile(r"^(?:部署|佈署|部屬|deploy|刪除|移除|擴|縮|scale|rollback|update|把)(?!完|好|後|之後)|"
+                              r"\d+\s*(?:個|副本|pods?)(?!服務)|:\d|(?<![\w-])(?:nginx|redis|postgres|mysql|mongo|node|python)"
+                              r"(?![\w-]).{0,8}(?:port|\d)", re.I)
+
+
+def _question_first(msg: str) -> bool:
+    """2026-12-02 第六輪（介面驗收 25 題過 19 題）：「部署完我要去哪看我的網站」被當成部署、「Pod 一直卡在 Pending」
+    被當成列出 Pod、「可以每天早上八點自動跑程式嗎」被當成預約。根本原因是指令判斷搶在問答前面。
+    這裡在意圖判斷的最前面先看：沒有指令特徵、沒有點名自己的服務（也沒有像服務名稱的字），而且很像某張答案卡
+    （core/answer_cards，同一個門檻）或是規劃問題 → 就是問題，交給問答。點名服務的句子照原本的流程走。"""
+    if len(msg) > 120 or _COMMAND_MARK_RE.search(msg) or _REQUEST_RE.search(msg):
+        return False
+    # 2026-12-02：「我現在有哪些服務」「列出我的服務」原本會顯示可點的服務表格，被當成問題後變成純文字（使用者回報），
+    # 列出服務、修復紀錄這類查詢照原本的流程走（顯示互動模組）
+    if _LIST_SERVICES_RE.search(msg) or _HEAL_HISTORY_RE.search(msg) or re.search(r"列出|清單", msg):
+        return False
+    if _DEPLOY_NEED_RE.search(msg):
+        return False
+    if _IDENTIFIER_CANDIDATE_RE.search(msg):
+        return False
+    try:
+        if _named_services(msg, k8s_get_deployments(_session_ns()) or []):
+            return False
+    except Exception:
+        pass
+    if _plan_request_reply(msg):
+        return True
+    try:
+        from core import answer_cards
+        return answer_cards.answer(msg) is not None
+    except Exception:
+        return False
+
+
+def _intent_guard(msg: str, result: dict) -> dict:
+    try:
+        action = (result or {}).get("action")
+        args = (result or {}).get("args") or {}
+        kind = args.get("guess") if action == "clarify" else action
+        if kind in _ACT_KINDS and _QUESTION_FORM_RE.search(msg) and not _REQUEST_RE.search(msg) \
+                and not (kind == "deploy" and _DEPLOY_NEED_RE.search(msg)):
+            try:
+                deps = k8s_get_deployments(_session_ns()) or []
+            except Exception:
+                deps = []
+            if not _named_services(msg, deps):
+                return {"action": "qa", "args": {}, "confidence": 0.0, "source": "question_form"}
+        # 2026-12-02 ChatGPT 盲測1：「為什麼我的服務載入超慢…可以幫我看看嗎」沒有點名服務，被判斷成叢集資源總覽。
+        # 描述症狀、沒有點名服務時，交給問答（疑難排解卡會說怎麼查）
+        if kind in {"cluster_metrics", "gitops_log", "report"} and _SYMPTOM_RE.search(msg):
+            try:
+                _deps = k8s_get_deployments(_session_ns()) or []
+            except Exception:
+                _deps = []
+            if not _named_services(msg, _deps):
+                return {"action": "qa", "args": {}, "confidence": 0.0, "source": "symptom"}
+        if kind in _NAMED_ACT_KINDS:
+            name = str(args.get("name") or args.get("deployment") or "")
+            # 2026-12-02 懶人情境部署開發題：「我寫好了 myname/shop:2.0 幫我放上去」被判斷成把 shop-api 換映像檔，
+            # 服務名稱是模型自己猜的、句子裡沒有。換映像檔一定要點名服務；沒點名又給了映像檔就是要部署新的
+            if kind == "update_image" and name and name.lower() not in msg.lower():
+                if re.search(r"[\w.-]+/[\w.-]+(?::[\w.-]+)?", msg):
+                    return {"action": "deploy", "args": {}, "confidence": 0.0, "source": "unnamed_image"}
+                return {"action": "qa", "args": {}, "confidence": 0.0, "source": "unnamed_service"}
+            if not name:
+                m = _IDENTIFIER_CANDIDATE_RE.search(msg)
+                name = m.group(0) if m else ""
+            if name:
+                try:
+                    names = {str(d["name"]).lower() for d in (k8s_get_deployments(_session_ns()) or [])}
+                except Exception:
+                    names = None
+                if names is not None and not any(name.lower() in n for n in names):
+                    return {"action": "qa", "args": {}, "confidence": 0.0, "source": "unknown_service"}
+        if kind in _LOOKUP_KINDS:
+            # 模型判斷成「需要追問」時常常沒帶名稱（第七輪：abc-payment、user-db、cart-api 還是被回「我不太確定你是要…」），
+            # 沒帶就從句子裡抓像服務名稱的字
+            name = str(args.get("name") or "")
+            if not name:
+                # 清單類（list_deployments／list_pods）本來就沒有名稱：句子裡有像服務名稱的字才檢查（第八輪：「user-db 有在跑嗎」回了整份清單）
+                m = _IDENTIFIER_CANDIDATE_RE.search(msg)
+                name = m.group(0) if m else ""
+            try:
+                names = {str(d["name"]).lower() for d in (k8s_get_deployments(_session_ns()) or [])}
+                names |= {str(p.get("name") or "").lower() for p in (k8s_get_pods(namespace=_session_ns()) or [])}
+            except Exception:
+                names = None
+            if names is not None and name and not any(n == name.lower() or n.startswith(name.lower()) for n in names):
+                return {"action": "qa", "args": {}, "confidence": 0.0, "source": "unknown_service"}
+    except Exception as e:
+        print(f"[意圖判斷] 問句檢查失敗，照原判斷：{e}")
+    return result
 
 
 @app.route("/api/rag/status")
@@ -8498,6 +9209,7 @@ def _prepare_deploy(user_input: str, parsed_override: dict = None, pre_parsed: d
                         f"請先刪除不用的服務（它保存的資料會一起刪除），或減少資料空間。")
     except Exception:
         pass
+    _add_deploy_hints(user_input, parsed, review)
     if review["decision"] == "block":
         return parsed, enriched, review, ({
             "parsed": enriched,
@@ -8507,6 +9219,26 @@ def _prepare_deploy(user_input: str, parsed_override: dict = None, pre_parsed: d
             "review": review,
         }, 200)
     return parsed, enriched, review, None
+
+
+def _add_deploy_hints(user_input: str, parsed: dict, review: dict) -> None:
+    """2026-12-02 組員刁鑽題實測：一句話講了多個服務、講了預算、要求不能中斷卻只開 1 個副本時，部署單上方要講清楚
+    （agents/deploy_hints.py，固定規則、只加提醒不改規格）。出錯不影響部署。"""
+    try:
+        from agents import deploy_hints as _dh
+        notes = parsed.setdefault("_notices", [])
+        multi = _dh.multi_service_notice(user_input or "", parsed.get("image") or "", parsed.get("app_name") or "")
+        cost = ((((review or {}).get("agents") or {}).get("agents") or {}).get("cost") or {}).get("cost_estimate") or {}
+        budget, est = _dh.budget_usd(user_input or ""), cost.get("estimated_usd")
+        adds = [(0, multi),
+                (None, _dh.budget_notice(budget, est, bool(multi))),
+                (None, _dh.ha_notice(user_input or "", parsed.get("pods"), est, budget)),
+                (None, _dh.latest_notice(parsed.get("image") or ""))]
+        for pos, n in adds:
+            if n and n not in notes:
+                notes.insert(pos, n) if pos is not None else notes.append(n)
+    except Exception as e:  # noqa: BLE001
+        print(f"[部署提醒] 失敗（不影響部署）：{e}")
 
 
 def _synth_input_from_spec(spec: dict) -> str:
@@ -9096,9 +9828,15 @@ def api_pod_detail(name):
     if not pods:
         dd = k8s_describe_deployment(name, user_ns)
         if dd:
-            return jsonify({"pods": [], "found": False, "deployment": dd,
-                            "message": (f"'{name}' 是一個 Deployment，但目前沒有任何 Pod 在跑"
-                                        f"（{dd['ready']}/{dd['replicas']} ready）。可能全部啟動失敗。")}), 200
+            if dd.get("sleeping") or (dd.get("replicas") == 0 and dd.get("sleep_replicas")):
+                msg = (f"{name} 目前在睡眠中：很久沒人連線，平台先把它降到 0 個省資源，不是壞掉。"
+                       f"有人連線時會自動叫醒（醒來開 {dd.get('sleep_replicas') or 1} 個，大約 30 秒到 1 分鐘）。")
+            elif dd.get("replicas") == 0:
+                msg = f"{name} 目前副本數是 0，沒有 Pod 在跑（不是睡眠）。要恢復可以說「把 {name} 調成 1 個」。"
+            else:
+                msg = (f"'{name}' 是一個 Deployment，但目前沒有任何 Pod 在跑"
+                       f"（{dd['ready']}/{dd['replicas']} ready）。可能全部啟動失敗。")
+            return jsonify({"pods": [], "found": False, "deployment": dd, "message": msg}), 200
         return jsonify({"pods": [], "found": False,
                         "message": f"找不到符合 '{name}' 的 pod 或 deployment"}), 404
     for pd in pods:

@@ -20,6 +20,16 @@ from agents.pipeline.prompts import FORMAT_FIX_SYSTEM
 
 MAX_ROUNDS = 3
 
+# 問題卡上給使用者看的欄位名稱和寫法（不顯示 app_name 這類內部名稱）
+_FIELD_HELP = {
+    "app_name": ("服務名稱", "只能用英文小寫字母、數字和連字號（-），而且要用英文字母開頭，例如 friday-quiz"),
+    "image": ("映像檔", "要像 nginx:1.27 或 myname/app:1.0 這樣的寫法"),
+    "replicas": ("副本數", f"要是 1 到 {schema.MAX_REPLICAS} 的整數"),
+    "port": ("Port", "要是 1 到 65535 的整數"),
+    "memory": ("記憶體", "要像 256Mi 或 1Gi 這樣的寫法"),
+    "cpu": ("CPU", "要像 250m 或 1 這樣的寫法"),
+}
+
 
 def rule_fix(field: str, raw: str) -> Optional[str]:
     """固定規則的格式修正。修不出來回 None（結果還要再過 clean_value）。"""
@@ -86,7 +96,10 @@ def _pending(spec: Dict):
 
 def _fixed(spec: Dict, field: str, raw: str, new) -> None:
     spec.setdefault("format_fixed", []).append({"field": field, "from": raw, "to": str(new)})
-    schema.add_notice(spec, f"{field} 的寫法「{raw}」不符合格式，已經改成 {new}")
+    # 2026-12-02：不顯示 app_name 這類內部欄位名稱
+    label, rule = _FIELD_HELP.get(field, (field, ""))
+    schema.add_notice(spec, f"{label}「{raw}」不能直接使用" + (f"（{rule}）" if rule else "")
+                      + f"，已經改成 {new}，可以在部署單上改")
 
 
 def run(spec: Dict, local: Optional[LLM]) -> None:
@@ -114,12 +127,14 @@ def run(spec: Dict, local: Optional[LLM]) -> None:
                 _fixed(spec, f, raw, good)
             elif rnd == MAX_ROUNDS:
                 cur = schema.value(spec, f)
+                # 2026-12-02 組員實測：原本寫「看不懂是哪一種 app_name 的寫法」「試著修正了 3 次還是不符合格式」，
+                # 新手看不懂內部欄位名稱和重試次數；「用 X」和「幫我決定（X）」也是同一個選項重複出現
+                label, rule = _FIELD_HELP.get(f, (f, ""))
                 schema.add_question(spec, f"format:{f}",
-                                    f"「{raw}」看不懂是哪一種 {f} 的寫法，請重新填寫"
-                                    + (f"（不填就用 {cur}）" if cur is not None else ""),
-                                    options=[{"value": str(cur), "label": f"用 {cur}"}] if cur is not None else None,
+                                    f"「{raw}」不能直接當{label}" + (f"：{rule}" if rule else "")
+                                    + "。請重新填寫" + (f"，或直接用 {cur}" if cur is not None else ""),
                                     recommended=str(cur) if cur is not None else None,
-                                    reason="試著修正了 3 次還是不符合格式")
+                                    reason="")
     # 3. 排程間隔：間隔太短是超過上限，不自動改，問使用者（沒有「幫我決定」）
     for e in spec["extras"]:
         if e["kind"] == "schedule" and e["status"] not in ("dropped",):

@@ -76,6 +76,21 @@ def _strip(text: str, spans) -> str:
     return s
 
 
+# 2026-12-02 組員實測：「名字叫「週五猜謎王」」被讀成「週五要部署」，變成預約部署，名稱也少了「週五」。
+# 引號裡的字、「名字叫／叫做／命名為」後面的名稱都是名稱，不是時間：解析前把它們換成同長度的佔位字元
+# （位置不變，去掉時間後的句子仍用原句組），裡面的「週五」「明天」就不會被讀成時間。
+_NAME_SPAN_RE = re.compile(
+    r"「[^」]{0,40}」|『[^』]{0,40}』|“[^”]{0,40}”|\"[^\"]{0,40}\""
+    r"|(?:(?:名字|名稱|服務名稱|服務名|網站名稱?)\s*(?:叫做|叫|是|為|用)|取名為?|命名為|叫做)\s*"
+    # 沒有引號的名稱：到標點、空白為止；名稱後面緊接著時間（「名字叫web明天部署」）時停在時間前面
+    r"[^\s，,。；;！!？?、]{1,30}?(?=[\s，,。；;！!？?、]|$|的|明天|今天|後天|大後天|下週|下周|下個|這週|這周|本週"
+    r"|早上|上午|中午|下午|傍晚|晚上|凌晨|\d+\s*(?:分鐘|小時|天)後|部署|上線)")
+
+
+def _mask_names(text: str) -> str:
+    return _NAME_SPAN_RE.sub(lambda m: "＿" * len(m.group(0)), text)
+
+
 def parse_when(text: str, now: datetime = None) -> dict:
     """回傳：
       {"found": False}                         沒有時間的說法
@@ -83,7 +98,8 @@ def parse_when(text: str, now: datetime = None) -> dict:
       {"found": True, "recurring": True, ...}  重複排程（這個功能不支援）
       {"found": True, "ts": <UTC 秒>, "display": "...", "rest": "去掉時間後的句子", "matched": "..."}
     """
-    text = text or ""
+    original = text or ""
+    text = _mask_names(original)
     now = (now or datetime.now(timezone.utc)).astimezone(TW)
     m = RECURRING_RE.search(text)
     if m:
@@ -106,7 +122,7 @@ def parse_when(text: str, now: datetime = None) -> dict:
                 when = when.replace(hour=hm[0], minute=hm[1])
                 spans.append(tm.span())
             spans.append(m.span())
-            return _result(text, when.replace(second=0, microsecond=0), spans)
+            return _result(original, when.replace(second=0, microsecond=0), spans)
 
     day = None
     for kind, rx in _DATE_PATTERNS:
@@ -145,7 +161,7 @@ def parse_when(text: str, now: datetime = None) -> dict:
     else:
         h, mi = hm or (9, 0)
         when = datetime(day.year, day.month, day.day, h, mi, tzinfo=TW)
-    return _result(text, when, spans)
+    return _result(original, when, spans)
 
 
 def _date_from(kind, m, now):

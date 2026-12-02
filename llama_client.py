@@ -926,7 +926,7 @@ def ask_llama(prompt_text: str) -> dict:
         return {"error": "解析失敗", "raw": str(e)}
 
 
-def chat_llama(message: str, history: list = None) -> tuple:
+def chat_llama(message: str, history: list = None, skip_rag: bool = False) -> tuple:
     """Use the local Model Server for natural-language chat, without Claude API.
 
     Returns (reply, sources): sources is the list of RAG documents (source/score/text)
@@ -943,7 +943,7 @@ def chat_llama(message: str, history: list = None) -> tuple:
                     # web_demo 的接地問答會在問題前面接上「[現況]…[問題]」叢集狀態摘要。
                     # 只把使用者的問題送去整理：叢集狀態不該離開平台，也不能讓翻譯層改寫事實。
                     context, sep, question = message.rpartition("\n\n[問題]\n")
-                    if not (sep and context.startswith("[現況]")):
+                    if not (sep and context.startswith(("[現況]", "[平台功能]", "[參考知識]", "[專案指示"))):
                         context, sep, question = "", "", message
                     normalized = gemini_normalize_chat_message(question, history)
                     if normalized:
@@ -955,7 +955,8 @@ def chat_llama(message: str, history: list = None) -> tuple:
         if not _auto_start_server():
             return "[Local Model unavailable] model server is not running", []
         import urllib.request
-        enhanced_message, sources = _try_augment_with_rag_ex(message, history)
+        # skip_rag：呼叫端（web_demo 問答）已經自己查好知識庫、組好根據資料（2026-12-02）
+        enhanced_message, sources = (message, []) if skip_rag else _try_augment_with_rag_ex(message, history)
         body = json.dumps({"message": enhanced_message, "history": history}).encode()
         req = urllib.request.Request(
             f"{MODEL_SERVER_URL}/chat",
